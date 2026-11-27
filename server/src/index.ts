@@ -1,0 +1,160 @@
+import fastifyCors from '@fastify/cors';
+import fastifyStatic from '@fastify/static';
+import Fastify, { type FastifyReply } from 'fastify';
+import { existsSync, readFileSync } from 'node:fs';
+import { dirname, resolve } from 'node:path';
+import { fileURLToPath } from 'node:url';
+import { nanoid } from 'nanoid';
+import { closeDb, getDailyBoard, getDailyRank, getRun, insertRun } from './db.js';
+import { renderSharedHtml } from './og.js';
+import { validateRunPayload } from './validation.js';
+import { getDailySeed, getDailyWeather, getUtcDate } from './weather.js';
+
+const serverDirectory = dirname(fileURLToPath(import.meta.url));
+
+function findClientDist(): string | null {
+  const candidates: string[] = [];
+  if (process.env.CLIENT_DIST) candidates.push(resolve(process.env.CLIENT_DIST));
+  candidates.push(
+    resolve(process.cwd(), 'client/dist'),
+    resolve(process.cwd(), '../client/dist'),
+    resolve(serverDirectory, '../../client/dist'),
+  );
+
+  for (const candidate of candidates) {
+    if (existsSync(resolve(candidate, 'index.html'))) return candidate;
+  }
+  return null;
+}
+
+const clientDist = findClientDist();
+const indexTemplate = clientDist ? readFileSync(resolve(clientDist, 'index.html'), 'utf8') : null;
+
+const app = Fastify({
+  logger: { level: process.env.LOG_LEVEL ?? 'info' },
+  trustProxy: true,
+});
+
+await app.register(fastifyCors, {
+  origin:
+    process.env.CORS_ORIGIN?.split(',').map((value) => value.trim()) ??
+    (process.env.NODE_ENV === 'production' ? false : true),
+});
+
+function sendShell(reply: FastifyReply, statusCode = 200) {
+  if (!indexTemplate) {
+    return reply
+      .code(503)
+      .type('text/html; charset=utf-8')
+      .send(
+        '<!doctype html><html><body style="font-family: system-ui; padding: 2rem;">' +
+          '<h1>BQ or Bust — client build missing</h1>' +
+          '<p>Run <code>npm run build</code> from the project root, then restart the server.</p>' +
+          '</body></html>',
+      );
+  }
+  return reply.code(statusCode).type('text/html; charset=utf-8').send(indexTemplate);
+}
+
+app.get('/api/health', async () => ({ ok: true }));
+
+app.get('/api/daily', async () => {
+  const date = getUtcDate();
+  const seed = getDailySeed(date);
+  return {
+    date,
+    seed,
+    weather: getDailyWeather(seed),
+    runs: getDailyBoard(date, 20),
+  };
+});
+
+app.post('/api/runs', async (request, reply) => {
+  const result = validateRunPayload(request.body);
+  if (!result.ok) {
+    return reply.code(400).send({ error: result.error });
+  }
+
+  const id = nanoid(8);
+  insertRun({ id, ...result.value });
+
+  const rank = result.value.dailyDate
+    ? getDailyRank(result.value.dailyDate, result.value.distanceMiles, result.value.finishTimeSec)
+    : null;
+
+  return reply.code(201).send({ id, sharePath: `/r/${id}`, rank });
+});
+
+app.get<{ Params: { id: string } }>('/api/runs/:id', async (request, reply) => {
+  const run = getRun(request.params.id);
+  if (!run) {
+    return reply.code(404).send({ error: 'Run not found.' });
+  }
+  return run;
+});
+
+app.get<{ Params: { id: string } }>('/r/:id', async (request, reply) => {
+  const { id } = request.params;
+  if (!/^[A-Za-z0-9_-]{1,32}$/.test(id)) {
+    return sendShell(reply);
+  }
+
+  const run = getRun(id);
+  if (!run || !indexTemplate) {
+    return sendShell(reply);
+  }
+
+  const host = request.headers.host ?? 'localhost';
+  const shareUrl = `${request.protocol}://${host}${request.raw.url ?? `/r/${id}`}`;
+  const imageUrl = `${request.protocol}://${host}/og.png`;
+
+  return reply
+    .type('text/html; charset=utf-8')
+    .header('Cache-Control', 'public, max-age=300')
+    .send(renderSharedHtml(indexTemplate, run, shareUrl, imageUrl));
+});
+
+if (clientDist) {
+  await app.register(fastifyStatic, {
+    root: clientDist,
+    prefix: '/',
+    index: ['index.html'],
+    wildcard: true,
+  });
+} else {
+  app.log.warn('client/dist not found; serving API only until the client is built.');
+}
+
+app.setNotFoundHandler((request, reply) => {
+  const pathname = (request.raw.url ?? '/').split('?')[0] ?? '/';
+
+  if (pathname.startsWith('/api/')) {
+    return reply.code(404).send({ error: 'Not found.' });
+  }
+
+  // Never let the SPA fallback swallow ads.txt, robots.txt, or missing assets.
+  if (/\.[a-z0-9]{1,8}$/i.test(pathname)) {
+    return reply.code(404).send({ error: 'Not found.' });
+  }
+
+  return sendShell(reply);
+});
+
+const port = Number(process.env.PORT ?? 3000);
+const host = process.env.HOST ?? '0.0.0.0';
+
+try {
+  await app.listen({ port, host });
+} catch (error) {
+  app.log.error(error);
+  process.exit(1);
+}
+
+for (const signal of ['SIGINT', 'SIGTERM'] as const) {
+  process.on(signal, () => {
+    void app.close().finally(() => {
+      closeDb();
+      process.exit(0);
+    });
+  });
+}

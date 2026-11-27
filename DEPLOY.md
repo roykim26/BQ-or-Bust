@@ -1,0 +1,301 @@
+# BQ or Bust — Deployment Guide
+
+Production target: a small Alibaba Cloud Tokyo VPS (1–2 GB RAM) running Docker, behind
+Cloudflare's free CDN. Nginx terminates TLS with a Cloudflare Origin Certificate and
+reverse-proxies to the app container on `127.0.0.1:3000`.
+
+Replace `example.com` with your domain and `<your-repo-url>` with your Git remote.
+
+---
+
+## 0. Prerequisites
+
+- Ubuntu 22.04 / 24.04 (or Debian 12) VPS with a public IPv4 address.
+- A domain added to Cloudflare (free plan is enough).
+- The container image uses `node:22-alpine` (LTS). Local development requires Node 22.12+,
+  because `@fastify/static` 11 loads an ESM-only dependency that Node 20 cannot `require()`.
+- Alibaba Cloud security group inbound rules:
+  - `22/tcp` from your own IP only
+  - `80/tcp` and `443/tcp` from `0.0.0.0/0`
+  - **Do not open `3000`** — the container binds to `127.0.0.1` and is reached only through Nginx.
+
+---
+
+## 1. Install Docker and Nginx
+
+```bash
+sudo apt-get update
+sudo apt-get install -y ca-certificates curl gnupg nginx
+
+sudo install -m 0755 -d /etc/apt/keyrings
+curl -fsSL https://download.docker.com/linux/ubuntu/gpg \
+  | sudo gpg --dearmor -o /etc/apt/keyrings/docker.gpg
+sudo chmod a+r /etc/apt/keyrings/docker.gpg
+echo "deb [arch=$(dpkg --print-architecture) signed-by=/etc/apt/keyrings/docker.gpg] \
+https://download.docker.com/linux/ubuntu $(. /etc/os-release && echo $VERSION_CODENAME) stable" \
+  | sudo tee /etc/apt/sources.list.d/docker.list > /dev/null
+
+sudo apt-get update
+sudo apt-get install -y docker-ce docker-ce-cli containerd.io \
+  docker-buildx-plugin docker-compose-plugin
+
+sudo systemctl enable --now docker
+docker compose version
+```
+
+Enable the Nginx service but keep the default site disabled later:
+
+```bash
+sudo systemctl enable --now nginx
+```
+
+---
+
+## 2. Deploy the application
+
+```bash
+cd /opt
+sudo git clone <your-repo-url> bq-or-bust
+cd bq-or-bust
+
+# The container runs as the non-root `node` user (uid 1000).
+# This directory must be writable or SQLite will fail to open the database.
+sudo mkdir -p data
+sudo chown -R 1000:1000 data
+
+sudo docker compose up -d --build
+sudo docker compose logs -f --tail=100 app
+```
+
+The first build compiles `better-sqlite3` from source inside Alpine (`python3`, `make`,
+`g++` are installed in the server build stage), which takes a few minutes on a small VPS.
+
+Verify the container:
+
+```bash
+curl -s http://127.0.0.1:3000/api/health          # {"ok":true}
+curl -s http://127.0.0.1:3000/api/daily | head -c 400
+curl -sI http://127.0.0.1:3000/ | head -n 5       # 200, text/html
+```
+
+Persistence check: restart the container and confirm submitted runs are still returned by
+`/api/daily`.
+
+```bash
+sudo docker compose restart app
+curl -s http://127.0.0.1:3000/api/daily
+```
+
+SQLite files live in `./data` on the host (`bqorbust.db`, plus WAL/SHM files).
+
+---
+
+## 3. Cloudflare Origin Certificate (15 years)
+
+1. Cloudflare dashboard → **SSL/TLS → Origin Server → Create Certificate**.
+2. Private key type: **RSA (2048)**. Hostnames: `example.com` and `*.example.com`.
+   Certificate validity: **15 years**.
+3. Copy the certificate to `/etc/nginx/ssl/origin.pem` and the key to
+   `/etc/nginx/ssl/origin.key`.
+
+```bash
+sudo mkdir -p /etc/nginx/ssl
+sudo nano /etc/nginx/ssl/origin.pem   # paste the certificate
+sudo nano /etc/nginx/ssl/origin.key   # paste the private key
+sudo chmod 600 /etc/nginx/ssl/origin.pem /etc/nginx/ssl/origin.key
+sudo chown root:root /etc/nginx/ssl/origin.pem /etc/nginx/ssl/origin.key
+```
+
+4. Cloudflare → **SSL/TLS → Overview** → encryption mode **Full (strict)**.
+   Origin certificates are trusted by Cloudflare, so strict mode works without any
+   Let's Encrypt rate limits. Optionally enable **Always Use HTTPS**.
+
+DNS: create an `A` record for `example.com` (and `www`) pointing at the VPS IP with the
+orange cloud **Proxied** enabled.
+
+---
+
+## 4. Nginx reverse proxy
+
+Create `/etc/nginx/sites-available/bq-or-bust`:
+
+```nginx
+server {
+    listen 80;
+    listen [::]:80;
+    server_name example.com www.example.com;
+    return 301 https://$host$request_uri;
+}
+
+server {
+    listen 443 ssl http2;
+    listen [::]:443 ssl http2;
+    server_name example.com www.example.com;
+
+    ssl_certificate     /etc/nginx/ssl/origin.pem;
+    ssl_certificate_key /etc/nginx/ssl/origin.key;
+    ssl_protocols       TLSv1.2 TLSv1.3;
+    ssl_session_cache   shared:SSL:10m;
+    ssl_session_timeout 10m;
+
+    # Let Cloudflare cache hashed build output at the edge for a year.
+    location /assets/ {
+        proxy_pass http://127.0.0.1:3000;
+        proxy_set_header Host $host;
+        add_header Cache-Control "public, max-age=31536000, immutable" always;
+    }
+
+    location / {
+        proxy_pass http://127.0.0.1:3000;
+        proxy_http_version 1.1;
+        proxy_set_header Host              $host;
+        proxy_set_header X-Real-IP         $remote_addr;
+        proxy_set_header X-Forwarded-For   $proxy_add_x_forwarded_for;
+        proxy_set_header X-Forwarded-Proto $scheme;
+        proxy_read_timeout 30s;
+        client_max_body_size 1m;
+    }
+
+    gzip on;
+    gzip_comp_level 5;
+    gzip_min_length 512;
+    gzip_types text/plain text/css application/json application/javascript
+               application/xml image/svg+xml;
+}
+```
+
+Enable it and reload:
+
+```bash
+sudo ln -s /etc/nginx/sites-available/bq-or-bust /etc/nginx/sites-enabled/bq-or-bust
+sudo rm -f /etc/nginx/sites-enabled/default
+sudo nginx -t
+sudo systemctl reload nginx
+```
+
+---
+
+## 5. Cloudflare Cache Rules
+
+Cloudflare dashboard → **Caching → Cache Rules → Create rule**.
+
+**Rule: hashed assets**
+
+- If incoming requests match: `URI Path starts with "/assets/"`
+- Then: **Eligible for cache**, **Edge TTL → 30 days**, **Browser TTL → Override origin,
+  30 days**.
+
+Do **not** cache `/api/*` or `/r/*`:
+
+- `/api/*` must always hit the origin so leaderboards and submissions stay fresh.
+- `/r/:id` carries per-run Open Graph tags; a stale edge copy would show the wrong
+  runner's title. (The origin sends `Cache-Control: public, max-age=300` for these.)
+
+Keeping fonts/CSS/JS on the edge prevents static traffic from consuming the Tokyo VPS
+monthly traffic quota.
+
+---
+
+## 6. Cloudflare rate limiting for submissions
+
+Cloudflare dashboard → **Security → WAF → Rate limiting rules** (availability depends on
+your plan) → **Create rule**.
+
+- Rule name: `POST /api/runs limit`
+- If incoming requests match:
+  - `Method equals POST`
+  - `URI Path equals /api/runs`
+- Rate: **10 requests per 1 minute**, counting by **IP**.
+- Action: **Block** for 1 minute (or Managed Challenge if you prefer).
+
+The app itself also validates distance, finish time, nickname length, and strips
+`<`/`>` from user text, but edge rate limiting stops trivial spam before it reaches SQLite.
+
+---
+
+## 7. Verify the deployment
+
+```bash
+# Health + daily board through Cloudflare
+curl -s https://example.com/api/health
+curl -s https://example.com/api/daily | head -c 400
+
+# Submit a complete run
+curl -s -X POST https://example.com/api/runs \
+  -H 'Content-Type: application/json' \
+  -d '{
+    "seed": "deploy-check-01",
+    "mode": "standard",
+    "nickname": "DeployCheck",
+    "archetype_id": "carbon-plate-bro",
+    "shoe": "Alphafly 3",
+    "status": "FINISHED",
+    "distance_miles": 26.2,
+    "finish_time_sec": 13740,
+    "hype": 62,
+    "garmin_status": "UNPRODUCTIVE",
+    "epitaph": "Verified in production."
+  }'
+```
+
+Copy the returned `id`, then check the dynamic share page:
+
+```bash
+curl -s https://example.com/r/<id> | grep -E 'og:title|og:description|__SHARED_RUN__'
+```
+
+Expected: a runner-specific `og:title`, an `og:description`, and a
+`window.__SHARED_RUN__` JSON payload. Visiting `/r/does-not-exist` must return the normal
+app shell, not an error.
+
+Also confirm static files are not swallowed by the SPA fallback:
+
+```bash
+curl -s -o /dev/null -w "%{http_code}\n" https://example.com/ads.txt      # 404 until you add it
+curl -s -o /dev/null -w "%{http_code}\n" https://example.com/assets/does-not-exist.js  # 404
+```
+
+If you later add `ads.txt` or `robots.txt`, put them in `client/public/`, rebuild, and
+redeploy. The server serves existing files from `client/dist` before the SPA fallback, and
+the fallback explicitly refuses to return `index.html` for paths that look like files.
+
+---
+
+## 8. Updating the deployment
+
+```bash
+cd /opt/bq-or-bust
+sudo git pull
+sudo docker compose up -d --build
+sudo docker compose ps
+```
+
+The `data/` volume survives rebuilds because it is bind-mounted from the host.
+
+---
+
+## 9. Backups
+
+Stop the container first so SQLite's WAL is flushed, then copy the whole data directory:
+
+```bash
+cd /opt/bq-or-bust
+sudo docker compose stop app
+sudo tar czf "backup-$(date +%F).tar.gz" data/
+sudo docker compose start app
+```
+
+Store backups off the VPS. Restoring is the reverse: stop the app, replace `data/`, keep
+ownership `1000:1000`, start the app.
+
+---
+
+## 10. Troubleshooting
+
+| Symptom | Likely cause | Fix |
+| --- | --- | --- |
+| `502 Bad Gateway` from Nginx | container not running or crashed | `sudo docker compose logs --tail=200 app` |
+| `SQLITE_CANTOPEN` / permission error | `./data` not writable by uid 1000 | `sudo chown -R 1000:1000 data` |
+| `better-sqlite3` build failure during image build | missing toolchain in build stage | keep `python3 make g++` in the server build stage |
+| OG preview shows the default title | edge cached an old `/r/:id` response | purge that URL in Cloudflare, then re-check |
+| API works locally but not through Cloudflare | `/api/*` accidentally cached | add an exclusion in Cache Rules |
