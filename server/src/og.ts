@@ -92,6 +92,8 @@ export function renderSharedHtml(
 
   const payload = toSharedPayload(run);
   const tags = [
+    '<meta name="robots" content="noindex, follow" />',
+    `<meta name="description" content="${escapeHtml(description)}" />`,
     '<meta property="og:type" content="website" />',
     `<meta property="og:title" content="${escapeHtml(title)}" />`,
     `<meta property="og:description" content="${escapeHtml(description)}" />`,
@@ -113,7 +115,13 @@ export function renderSharedHtml(
     '',
   );
 
-  const withTitle = withoutSocialTags.replace(
+  // Shared pages get a per-run description; drop the generic home-page one.
+  const withoutDescription = withoutSocialTags.replace(
+    /[ \t]*<meta\s+[^>]*name=["']description["'][^>]*>\s*/gi,
+    '',
+  );
+
+  const withTitle = withoutDescription.replace(
     /<title>[\s\S]*?<\/title>/i,
     `<title>${escapeHtml(title)} — BQ or Bust</title>`,
   );

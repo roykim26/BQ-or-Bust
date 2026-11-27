@@ -37,6 +37,7 @@ import {
   type SubmittedRun,
 } from './services/api';
 import type { EffortLevel, GameState, SharedRun } from './types/game';
+import { applyRouteMeta, resolveRouteMeta } from './utils/seo';
 
 type Screen = 'setup' | 'race' | 'result';
 
@@ -140,6 +141,10 @@ export default function App() {
     window.addEventListener('popstate', handlePopState);
     return () => window.removeEventListener('popstate', handlePopState);
   }, []);
+
+  useEffect(() => {
+    applyRouteMeta(resolveRouteMeta(path));
+  }, [path]);
 
   useEffect(() => {
     if (screen !== 'race' || rendererMode !== '3d') return;
