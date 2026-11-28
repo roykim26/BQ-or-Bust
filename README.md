@@ -85,6 +85,7 @@ The simulator suite is locked to golden fixtures in `client/src/engine/__fixture
 | `VITE_ADSENSE_CLIENT` | — | AdSense publisher ID |
 | `VITE_ADSENSE_SLOT_TOP` | — | Ad slot ID for the top slot |
 | `VITE_ADSENSE_SLOT_BOTTOM` | — | Ad slot ID for the bottom slot |
+| `VITE_AD_REWARD_FALLBACK` | `grant` | When H5 Games Ads (`window.adBreak`) is unavailable: `grant` still grants the BONK revive, `deny` skips it |
 | `VITE_DISABLE_3D` | — | `1` forces Classic text mode |
 
 ### Server
@@ -97,6 +98,7 @@ The simulator suite is locked to golden fixtures in `client/src/engine/__fixture
 | `CLIENT_DIST` | auto-detected | Override the `client/dist` path |
 | `CORS_ORIGIN` | dev: `true`, prod: `false` | Comma-separated allowed origins |
 | `LOG_LEVEL` | `info` | Fastify log level |
+| `ADSENSE_PUBLISHER_ID` | — | `pub-` + 16 digits; when set, `GET /ads.txt` serves the Google seller line, otherwise it returns 404 |
 
 ## API
 

@@ -66,6 +66,21 @@ function sendShell(reply: FastifyReply, statusCode = 200) {
 
 app.get('/api/health', async () => ({ ok: true }));
 
+const adsensePublisherId = (process.env.ADSENSE_PUBLISHER_ID ?? '').trim();
+
+// ads.txt is generated from the configured publisher ID instead of shipping an empty file:
+// a present-but-empty ads.txt declares "no authorized sellers" and can suppress demand.
+app.get('/ads.txt', async (_request, reply) => {
+  if (!/^pub-\d{16}$/.test(adsensePublisherId)) {
+    return reply.code(404).type('text/plain; charset=utf-8').send('ads.txt is not configured\n');
+  }
+
+  return reply
+    .type('text/plain; charset=utf-8')
+    .header('Cache-Control', 'public, max-age=600')
+    .send(`google.com, ${adsensePublisherId}, DIRECT, f08c47fec0942fa0\n`);
+});
+
 function getClientIp(request: FastifyRequest): string {
   const cloudflareIp = request.headers['cf-connecting-ip'];
   if (typeof cloudflareIp === 'string' && cloudflareIp.trim()) {

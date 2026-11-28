@@ -28,7 +28,7 @@ import type { RendererMode } from './game/types';
 import { weatherFromDaily, weatherFromSeed, type WeatherKind } from './game/weather';
 import { GameLoading } from './game/ui/GameLoading';
 import { supportsWebGL2 } from './game/webgl';
-import { initAds, showInterstitial, showRewardedAd } from './services/adService';
+import { getLastRewardSource, initAds, showInterstitial, showRewardedAd } from './services/adService';
 import { initAnalytics, track, trackPageView } from './services/analytics';
 import {
   getDaily,
@@ -379,6 +379,7 @@ export default function App() {
     track('bonk_revive', {
       success: revived,
       mile: Number(session.state.currentMile.toFixed(1)),
+      reward_source: getLastRewardSource(),
     });
     if (!revived) return false;
 

@@ -1,10 +1,25 @@
 export type AdMode = 'mock' | 'adsense';
+export type RewardFallbackPolicy = 'grant' | 'deny';
+export type RewardSource = 'mock' | 'ads' | 'dismissed' | 'sdk-missing' | 'sdk-error';
 
 const INTERSTITIAL_COOLDOWN_MS = 60_000;
 
 let initialized = false;
 let lastInterstitialAt = 0;
 let mockAdActive = false;
+let lastRewardSource: RewardSource | null = null;
+
+const loggedOnce = new Set<string>();
+
+function logOnce(level: 'info' | 'warn', key: string, message: string): void {
+  if (loggedOnce.has(key)) return;
+  loggedOnce.add(key);
+  if (level === 'warn') {
+    console.warn(`[ads] ${message}`);
+  } else {
+    console.info(`[ads] ${message}`);
+  }
+}
 
 export function getAdMode(): AdMode {
   return import.meta.env.VITE_AD_MODE === 'adsense' ? 'adsense' : 'mock';
@@ -21,12 +36,29 @@ export function getAdsenseSlot(position: 'top' | 'bottom'): string {
   )?.trim() ?? '';
 }
 
+// H5 Games Ads (rewarded/interstitial) is separate from regular AdSense site approval.
+// When it is unavailable the game must be explicit about whether the reward is still granted.
+export function isAdBreakAvailable(): boolean {
+  return typeof window.adBreak === 'function';
+}
+
+export function getRewardFallbackPolicy(): RewardFallbackPolicy {
+  return import.meta.env.VITE_AD_REWARD_FALLBACK === 'deny' ? 'deny' : 'grant';
+}
+
+export function getLastRewardSource(): RewardSource | null {
+  return lastRewardSource;
+}
+
 export function initAds(): void {
   if (initialized || getAdMode() !== 'adsense') return;
   initialized = true;
 
   const client = getAdsenseClientId();
-  if (!client) return;
+  if (!client) {
+    logOnce('warn', 'client-missing', 'VITE_AD_MODE=adsense but VITE_ADSENSE_CLIENT is empty; ads stay disabled.');
+    return;
+  }
 
   window.adsbygoogle = window.adsbygoogle || [];
 
@@ -38,6 +70,24 @@ export function initAds(): void {
   script.src = `https://pagead2.googlesyndication.com/pagead/js/adsbygoogle.js?client=${encodeURIComponent(client)}`;
   script.setAttribute('data-bq-adsense', 'true');
   script.setAttribute('data-ad-frequency-hint', '30s');
+
+  script.addEventListener('load', () => {
+    if (isAdBreakAvailable()) {
+      logOnce('info', 'sdk-ready', 'AdSense SDK loaded; window.adBreak (H5 Games Ads) is available.');
+      return;
+    }
+    logOnce(
+      'warn',
+      'adbreak-missing',
+      `AdSense SDK loaded but window.adBreak is missing (H5 Games Ads not enabled for ${client}). ` +
+        `Rewarded/interstitial ads are skipped and rewards fall back to "${getRewardFallbackPolicy()}".`,
+    );
+  });
+
+  script.addEventListener('error', () => {
+    logOnce('warn', 'sdk-blocked', 'AdSense SDK failed to load (blocked or offline); ad slots stay empty.');
+  });
+
   document.head.appendChild(script);
 }
 
@@ -117,17 +167,29 @@ export async function showRewardedAd(): Promise<boolean> {
   if (getAdMode() === 'mock') {
     if (mockAdActive) return false;
     mockAdActive = true;
+    lastRewardSource = 'mock';
     await showMockOverlay('SPONSOR BREAK', 'Brewing Emergency Espresso...', 3);
     mockAdActive = false;
     return true;
   }
 
-  return new Promise<boolean>((resolve) => {
-    if (!window.adBreak) {
-      window.setTimeout(() => resolve(true), 600);
-      return;
-    }
+  lastRewardSource = null;
 
+  const adBreak = window.adBreak;
+  if (!adBreak) {
+    const policy = getRewardFallbackPolicy();
+    lastRewardSource = 'sdk-missing';
+    logOnce(
+      'warn',
+      'reward-fallback',
+      `window.adBreak unavailable; rewarded ad skipped and the revive reward is ${policy === 'grant' ? 'granted' : 'denied'} ` +
+        `(VITE_AD_REWARD_FALLBACK=${policy}).`,
+    );
+    await new Promise<void>((resolve) => window.setTimeout(resolve, 600));
+    return policy === 'grant';
+  }
+
+  return new Promise<boolean>((resolve) => {
     let settled = false;
     const finish = (value: boolean) => {
       if (settled) return;
@@ -135,28 +197,35 @@ export async function showRewardedAd(): Promise<boolean> {
       resolve(value);
     };
 
-    const safety = window.setTimeout(() => finish(true), 15_000);
+    const safety = window.setTimeout(() => {
+      lastRewardSource = 'ads';
+      finish(true);
+    }, 15_000);
 
     try {
-      window.adBreak({
+      adBreak({
         type: 'reward',
         name: 'bonk-rescue',
         beforeReward: (showAdFn) => showAdFn(),
         adViewed: () => {
           window.clearTimeout(safety);
+          lastRewardSource = 'ads';
           finish(true);
         },
         adDismissed: () => {
           window.clearTimeout(safety);
+          lastRewardSource = 'dismissed';
           finish(false);
         },
         adBreakDone: () => {
           window.clearTimeout(safety);
+          if (lastRewardSource === null) lastRewardSource = 'ads';
           window.setTimeout(() => finish(true), 200);
         },
       });
     } catch {
       window.clearTimeout(safety);
+      lastRewardSource = 'sdk-error';
       finish(true);
     }
   });
@@ -171,12 +240,14 @@ export async function showInterstitial(): Promise<void> {
     return;
   }
 
-  await new Promise<void>((resolve) => {
-    if (!window.adBreak) {
-      window.setTimeout(resolve, 400);
-      return;
-    }
+  const adBreak = window.adBreak;
+  if (!adBreak) {
+    logOnce('warn', 'interstitial-fallback', 'window.adBreak unavailable; interstitial skipped.');
+    await new Promise<void>((resolve) => window.setTimeout(resolve, 300));
+    return;
+  }
 
+  await new Promise<void>((resolve) => {
     let settled = false;
     const finish = () => {
       if (settled) return;
@@ -187,7 +258,7 @@ export async function showInterstitial(): Promise<void> {
     const safety = window.setTimeout(finish, 5_000);
 
     try {
-      window.adBreak({
+      adBreak({
         type: 'next',
         name: 'between-runs',
         adDismissed: () => {

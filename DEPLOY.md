@@ -283,13 +283,23 @@ app shell, not an error.
 Also confirm static files are not swallowed by the SPA fallback:
 
 ```bash
-curl -s -o /dev/null -w "%{http_code}\n" https://game.waystoneai.online/ads.txt      # 404 until you add it
+curl -s -o /dev/null -w "%{http_code}\n" https://game.waystoneai.online/ads.txt      # 404 until ADSENSE_PUBLISHER_ID is set
 curl -s -o /dev/null -w "%{http_code}\n" https://game.waystoneai.online/assets/does-not-exist.js  # 404
 ```
 
-If you later add `ads.txt` or `robots.txt`, put them in `client/public/`, rebuild, and
-redeploy. The server serves existing files from `client/dist` before the SPA fallback, and
-the fallback explicitly refuses to return `index.html` for paths that look like files.
+`ads.txt` is not a static file. The server generates it from `ADSENSE_PUBLISHER_ID`, so an
+empty or half-configured deployment cannot accidentally publish an ads.txt that declares
+"no authorized sellers". To enable it, add the publisher ID to the server's `.env` (next to
+`docker-compose.yml`) and recreate the container:
+
+```bash
+echo 'ADSENSE_PUBLISHER_ID=pub-0000000000000000' | sudo tee -a .env
+sudo docker compose up -d --no-build
+curl -s https://game.waystoneai.online/ads.txt   # google.com, pub-..., DIRECT, f08c47fec0942fa0
+```
+
+`robots.txt` and `sitemap.xml` are plain files in `client/public/`, so they are part of the
+build output and redeploy with the app.
 
 ---
 
