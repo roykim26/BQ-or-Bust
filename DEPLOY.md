@@ -4,7 +4,8 @@ Production target: a small Alibaba Cloud Tokyo VPS (1–2 GB RAM) running Docker
 Cloudflare's free CDN. Nginx terminates TLS with a Cloudflare Origin Certificate and
 reverse-proxies to the app container on `127.0.0.1:3000`.
 
-Replace `example.com` with your domain and `<your-repo-url>` with your Git remote.
+The examples use the production domain `game.waystoneai.online`. Replace it with your own
+domain (and `<your-repo-url>` with your Git remote) only if you fork this project.
 
 ---
 
@@ -93,7 +94,7 @@ SQLite files live in `./data` on the host (`bqorbust.db`, plus WAL/SHM files).
 ## 3. Cloudflare Origin Certificate (15 years)
 
 1. Cloudflare dashboard → **SSL/TLS → Origin Server → Create Certificate**.
-2. Private key type: **RSA (2048)**. Hostnames: `example.com` and `*.example.com`.
+2. Private key type: **RSA (2048)**. Hostnames: `game.waystoneai.online` and `*.waystoneai.online`.
    Certificate validity: **15 years**.
 3. Copy the certificate to `/etc/nginx/ssl/origin.pem` and the key to
    `/etc/nginx/ssl/origin.key`.
@@ -110,7 +111,7 @@ sudo chown root:root /etc/nginx/ssl/origin.pem /etc/nginx/ssl/origin.key
    Origin certificates are trusted by Cloudflare, so strict mode works without any
    Let's Encrypt rate limits. Optionally enable **Always Use HTTPS**.
 
-DNS: create an `A` record for `example.com` (and `www`) pointing at the VPS IP with the
+DNS: create an `A` record for `game.waystoneai.online` pointing at the VPS IP with the
 orange cloud **Proxied** enabled.
 
 ---
@@ -123,14 +124,14 @@ Create `/etc/nginx/sites-available/bq-or-bust`:
 server {
     listen 80;
     listen [::]:80;
-    server_name example.com www.example.com;
+    server_name game.waystoneai.online;
     return 301 https://$host$request_uri;
 }
 
 server {
     listen 443 ssl http2;
     listen [::]:443 ssl http2;
-    server_name example.com www.example.com;
+    server_name game.waystoneai.online;
 
     ssl_certificate     /etc/nginx/ssl/origin.pem;
     ssl_certificate_key /etc/nginx/ssl/origin.key;
@@ -217,11 +218,11 @@ The app itself also validates distance, finish time, nickname length, and strips
 
 ```bash
 # Health + daily board through Cloudflare
-curl -s https://example.com/api/health
-curl -s https://example.com/api/daily | head -c 400
+curl -s https://game.waystoneai.online/api/health
+curl -s https://game.waystoneai.online/api/daily | head -c 400
 
 # Submit a complete run
-curl -s -X POST https://example.com/api/runs \
+curl -s -X POST https://game.waystoneai.online/api/runs \
   -H 'Content-Type: application/json' \
   -d '{
     "seed": "deploy-check-01",
@@ -241,7 +242,7 @@ curl -s -X POST https://example.com/api/runs \
 Copy the returned `id`, then check the dynamic share page:
 
 ```bash
-curl -s https://example.com/r/<id> | grep -E 'og:title|og:description|__SHARED_RUN__'
+curl -s https://game.waystoneai.online/r/<id> | grep -E 'og:title|og:description|__SHARED_RUN__'
 ```
 
 Expected: a runner-specific `og:title`, an `og:description`, and a
@@ -251,8 +252,8 @@ app shell, not an error.
 Also confirm static files are not swallowed by the SPA fallback:
 
 ```bash
-curl -s -o /dev/null -w "%{http_code}\n" https://example.com/ads.txt      # 404 until you add it
-curl -s -o /dev/null -w "%{http_code}\n" https://example.com/assets/does-not-exist.js  # 404
+curl -s -o /dev/null -w "%{http_code}\n" https://game.waystoneai.online/ads.txt      # 404 until you add it
+curl -s -o /dev/null -w "%{http_code}\n" https://game.waystoneai.online/assets/does-not-exist.js  # 404
 ```
 
 If you later add `ads.txt` or `robots.txt`, put them in `client/public/`, rebuild, and

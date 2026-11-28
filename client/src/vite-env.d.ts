@@ -7,6 +7,7 @@ interface ImportMetaEnv {
   readonly VITE_ADSENSE_SLOT_BOTTOM?: string;
   readonly VITE_API_BASE?: string;
   readonly VITE_DISABLE_3D?: string;
+  readonly VITE_ANALYTICS_MODE?: 'on' | 'off';
 }
 
 interface AdBreakOptions {

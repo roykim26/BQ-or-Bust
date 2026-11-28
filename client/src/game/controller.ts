@@ -96,6 +96,7 @@ export interface GameControllerCallbacks {
   onFailure: (error: Error) => void;
   onFinishSequenceEnd: () => void;
   onFinishPhoto: (dataUrl: string | null) => void;
+  onEventChoice?: (eventId: string, choiceIndex: number, timedOut: boolean, mile: number) => void;
 }
 
 function clamp(value: number, min: number, max: number): number {
@@ -722,9 +723,13 @@ export class GameController {
     this.handleState(next);
   }
 
-  private applyEventChoice(index: number): void {
+  private applyEventChoice(index: number, timedOut = false): void {
     if (this.phase !== 'event') return;
+    const event = this.state.currentEvent;
     const next = resolveEventChoice(this.session, index);
+    if (event) {
+      this.callbacks.onEventChoice?.(event.id, index, timedOut, this.state.currentMile);
+    }
     if (next === this.state) {
       this.beginNextSegment();
       return;
@@ -736,7 +741,7 @@ export class GameController {
   private resolveEventTimeout(): void {
     if (this.phase !== 'event') return;
     const event = this.state.currentEvent;
-    this.applyEventChoice(event ? event.choices.length - 1 : 0);
+    this.applyEventChoice(event ? event.choices.length - 1 : 0, true);
   }
 
   private handleState(next: GameState): void {

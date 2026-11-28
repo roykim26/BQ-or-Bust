@@ -112,7 +112,9 @@ const PRIVACY_SECTIONS: ContentSection[] = [
   {
     title: 'Analytics and third parties',
     paragraphs: [
-      'We do not currently run a third-party analytics product. The game does not embed social media pixels or sell personal information. Advertising and hosting providers process data under their own privacy policies.',
+      'We use a first-party, cookie-less analytics system to understand how the game is played. It records page views, an anonymous visitor and session identifier stored in your browser, the referring site, device type, and aggregate gameplay events such as starting or finishing a run.',
+      'We do not run a third-party analytics product, embed social media pixels, fingerprint devices, or sell personal information. Your nickname and email are never included in analytics. Network addresses are stored only as a daily-rotating salted hash that cannot be reversed. Raw analytics events are deleted after 90 days.',
+      'You can opt out by adding ?notrack=1 to any URL, or by enabling Do Not Track or Global Privacy Control in your browser. Advertising and hosting providers process data under their own privacy policies.',
     ],
   },
   {

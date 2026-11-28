@@ -1,10 +1,18 @@
 import fastifyCors from '@fastify/cors';
 import fastifyStatic from '@fastify/static';
-import Fastify, { type FastifyReply } from 'fastify';
+import Fastify, { type FastifyReply, type FastifyRequest } from 'fastify';
 import { existsSync, readFileSync } from 'node:fs';
 import { dirname, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { nanoid } from 'nanoid';
+import {
+  closeAnalytics,
+  hashIp,
+  isBot,
+  isRateLimited,
+  recordEvents,
+  validateTrackPayload,
+} from './analytics.js';
 import { closeDb, getDailyBoard, getDailyRank, getRun, insertRun } from './db.js';
 import { renderSharedHtml } from './og.js';
 import { validateRunPayload } from './validation.js';
@@ -57,6 +65,47 @@ function sendShell(reply: FastifyReply, statusCode = 200) {
 }
 
 app.get('/api/health', async () => ({ ok: true }));
+
+function getClientIp(request: FastifyRequest): string {
+  const cloudflareIp = request.headers['cf-connecting-ip'];
+  if (typeof cloudflareIp === 'string' && cloudflareIp.trim()) {
+    return cloudflareIp.trim();
+  }
+  return request.ip;
+}
+
+app.post('/api/track', { bodyLimit: 32 * 1024 }, async (request, reply) => {
+  if (process.env.ANALYTICS_ENABLED === '0') {
+    return reply.code(204).send();
+  }
+
+  if (isBot(request.headers['user-agent'])) {
+    return reply.code(204).send();
+  }
+
+  const clientIp = getClientIp(request);
+  if (isRateLimited(`ip:${clientIp}`, 300)) {
+    return reply.code(429).send({ error: 'Too many requests.' });
+  }
+
+  const result = validateTrackPayload(request.body);
+  if (!result.ok) {
+    return reply.code(400).send({ error: result.error });
+  }
+
+  const subject = result.value.meta.sid ?? result.value.meta.vid ?? clientIp;
+  if (isRateLimited(`subject:${subject}`)) {
+    return reply.code(429).send({ error: 'Too many requests.' });
+  }
+
+  const countryHeader = request.headers['cf-ipcountry'];
+  recordEvents(result.value, {
+    ipHash: hashIp(clientIp),
+    country: typeof countryHeader === 'string' ? countryHeader.slice(0, 8) : null,
+  });
+
+  return reply.code(204).send();
+});
 
 app.get('/api/daily', async () => {
   const date = getUtcDate();
@@ -154,6 +203,7 @@ for (const signal of ['SIGINT', 'SIGTERM'] as const) {
   process.on(signal, () => {
     void app.close().finally(() => {
       closeDb();
+      closeAnalytics();
       process.exit(0);
     });
   });

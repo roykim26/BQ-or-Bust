@@ -12,6 +12,7 @@ import {
 } from 'lucide-react';
 import type { GameState, RaceLogEntry } from '../types/game';
 import type { SubmittedRun } from '../services/api';
+import { track } from '../services/analytics';
 import { formatMile, formatPace, formatTime, getAveragePaceSec } from '../utils/formatters';
 import {
   downloadShareCard,
@@ -181,6 +182,7 @@ export function ResultScreen({
   }, [cardData, finishPhotoUrl]);
 
   const handleCopy = async () => {
+    track('share_open', { channel: 'challenge_link' });
     const success = await copyText(challengeLink);
     if (success) {
       setCopied(true);
@@ -197,6 +199,7 @@ export function ResultScreen({
       return;
     }
     const safeName = (nickname || 'runner').replace(/[^a-z0-9-_]+/gi, '-').toLowerCase();
+    track('share_download', { channel: 'image' });
     downloadShareCard(cardUrl, `bq-or-bust-${safeName}.png`);
     onToast('Share card downloaded.');
   };

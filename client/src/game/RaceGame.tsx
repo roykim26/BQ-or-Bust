@@ -15,6 +15,7 @@ export interface RaceGameProps {
   onFailure: (error: Error) => void;
   onFinishSequenceEnd: () => void;
   onFinishPhoto: (dataUrl: string | null) => void;
+  onEventChoice?: (eventId: string, choiceIndex: number, timedOut: boolean, mile: number) => void;
 }
 
 export default function RaceGame({
@@ -26,6 +27,7 @@ export default function RaceGame({
   onFailure,
   onFinishSequenceEnd,
   onFinishPhoto,
+  onEventChoice,
 }: RaceGameProps) {
   const hostRef = useRef<HTMLDivElement | null>(null);
   const controllerRef = useRef<GameController | null>(null);
@@ -46,6 +48,7 @@ export default function RaceGame({
         onFailure,
         onFinishSequenceEnd,
         onFinishPhoto,
+        onEventChoice,
       });
       controllerRef.current = controller;
       controller.start();
@@ -59,7 +62,7 @@ export default function RaceGame({
       controllerRef.current = null;
       controller?.dispose();
     };
-  }, [session, weather, onState, onReady, onFailure, onFinishSequenceEnd, onFinishPhoto]);
+  }, [session, weather, onState, onReady, onFailure, onFinishSequenceEnd, onFinishPhoto, onEventChoice]);
 
   useEffect(() => {
     controllerRef.current?.syncState(state);

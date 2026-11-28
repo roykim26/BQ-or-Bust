@@ -29,6 +29,7 @@ import { weatherFromDaily, weatherFromSeed, type WeatherKind } from './game/weat
 import { GameLoading } from './game/ui/GameLoading';
 import { supportsWebGL2 } from './game/webgl';
 import { initAds, showInterstitial, showRewardedAd } from './services/adService';
+import { initAnalytics, track, trackPageView } from './services/analytics';
 import {
   getDaily,
   getFallbackDaily,
@@ -99,6 +100,10 @@ export default function App() {
   const finishPhotoRef = useRef<string | null>(null);
   const toastTimerRef = useRef<number | null>(null);
   const race3dReadyRef = useRef(false);
+  const initialRendererRef = useRef(rendererMode);
+  const rendererModeRef = useRef(rendererMode);
+  const previousStatusRef = useRef<GameState['status'] | null>(null);
+  const bonkCountRef = useRef(0);
 
   const showToast = useCallback((message: string) => {
     setToast(message);
@@ -133,8 +138,30 @@ export default function App() {
 
   useEffect(() => {
     initAds();
+    initAnalytics({ renderer: initialRendererRef.current });
     void loadDaily();
   }, [loadDaily]);
+
+  useEffect(() => {
+    trackPageView(path);
+  }, [path]);
+
+  useEffect(() => {
+    rendererModeRef.current = rendererMode;
+  }, [rendererMode]);
+
+  useEffect(() => {
+    const status = gameState?.status ?? null;
+    if (status === 'BONK_RESCUE' && previousStatusRef.current !== 'BONK_RESCUE') {
+      bonkCountRef.current += 1;
+      track('bonk_shown', {
+        mile: Number((gameState?.currentMile ?? 0).toFixed(1)),
+        occurrence: bonkCountRef.current,
+        stamina: Math.round(gameState?.stamina ?? 0),
+      });
+    }
+    previousStatusRef.current = status;
+  }, [gameState]);
 
   useEffect(() => {
     const handlePopState = () => setPath(window.location.pathname);
@@ -193,6 +220,19 @@ export default function App() {
 
       const status =
         state.status === 'BQ_QUALIFIED' || state.status === 'DNF' ? state.status : 'FINISHED';
+
+      track('run_finish', {
+        status,
+        mode: state.mode,
+        archetype_id: state.archetype.id,
+        distance_miles: Number(state.currentMile.toFixed(2)),
+        time_sec: Math.round(state.elapsedTimeSec),
+        target_sec: Math.round(state.targetTimeSec),
+        hype: Math.round(state.hype),
+        garmin: state.garminStatus,
+        used_revive: state.adReviveUsed,
+        renderer: rendererModeRef.current,
+      });
 
       const result = await submitRun({
         seed: state.seed,
@@ -261,6 +301,15 @@ export default function App() {
     sessionRef.current = session;
     raceNicknameRef.current = nickname;
     submittedRunRef.current = false;
+    bonkCountRef.current = 0;
+    previousStatusRef.current = session.state.status;
+
+    track('race_start', {
+      mode: config.mode,
+      archetype_id: archetype.id,
+      goal_sec: goal.targetTimeSec,
+      renderer: rendererModeRef.current,
+    });
 
     setRaceWeather(weather);
     setFinishSequenceDone(false);
@@ -295,15 +344,43 @@ export default function App() {
   const handleChoice = (index: number) => {
     const session = sessionRef.current;
     if (!session) return;
+    const event = session.state.currentEvent;
+    if (event) {
+      track('event_choice', {
+        event_id: event.id,
+        choice_index: index,
+        timed_out: false,
+        mile: Number(session.state.currentMile.toFixed(1)),
+        renderer: rendererModeRef.current,
+      });
+    }
     applyState(resolveEventChoice(session, index));
   };
+
+  const handleGameEventChoice = useCallback(
+    (eventId: string, choiceIndex: number, timedOut: boolean, mile: number) => {
+      track('event_choice', {
+        event_id: eventId,
+        choice_index: choiceIndex,
+        timed_out: timedOut,
+        mile: Number(mile.toFixed(1)),
+        renderer: '3d',
+      });
+    },
+    [],
+  );
 
   const handleRevive = async (): Promise<boolean> => {
     const session = sessionRef.current;
     if (!session) return false;
 
     const success = await showRewardedAd();
-    if (!success || sessionRef.current !== session) return false;
+    const revived = success && sessionRef.current === session;
+    track('bonk_revive', {
+      success: revived,
+      mile: Number(session.state.currentMile.toFixed(1)),
+    });
+    if (!revived) return false;
 
     applyState(reviveFromBonk(session));
     return true;
@@ -312,10 +389,12 @@ export default function App() {
   const handleQuitBonk = () => {
     const session = sessionRef.current;
     if (!session) return;
+    track('bonk_decline', { mile: Number(session.state.currentMile.toFixed(1)) });
     applyState(declineBonkRevive(session));
   };
 
   const handleRunAgain = async () => {
+    track('run_again', { mode: gameState?.mode ?? config.mode });
     setRestarting(true);
     try {
       await showInterstitial();
@@ -333,6 +412,11 @@ export default function App() {
       void loadDaily();
     }
   };
+
+  const openLeaderboard = useCallback((source: string) => {
+    track('leaderboard_open', { source });
+    setLeaderboardOpen(true);
+  }, []);
 
   const closeLeaderboard = () => {
     setLeaderboardOpen(false);
@@ -366,7 +450,7 @@ export default function App() {
             challengeSeed={challengeSeed}
             sharedRun={sharedRun}
             rendererMode={rendererMode}
-            onOpenLeaderboard={() => setLeaderboardOpen(true)}
+            onOpenLeaderboard={() => openLeaderboard('setup')}
             onNavigate={navigate}
           />
         ) : screen === 'race' ? (
@@ -382,6 +466,7 @@ export default function App() {
                   onFailure={handleRendererFailure}
                   onFinishSequenceEnd={handleFinishSequenceEnd}
                   onFinishPhoto={handleFinishPhoto}
+                  onEventChoice={handleGameEventChoice}
                 />
               </Suspense>
             </GameErrorBoundary>
@@ -403,7 +488,7 @@ export default function App() {
             submitOffline={submitOffline}
             restarting={restarting}
             onRunAgain={handleRunAgain}
-            onOpenLeaderboard={() => setLeaderboardOpen(true)}
+            onOpenLeaderboard={() => openLeaderboard('result')}
             onToast={showToast}
             onNavigate={navigate}
           />
