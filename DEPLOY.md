@@ -87,7 +87,38 @@ sudo docker compose restart app
 curl -s http://127.0.0.1:3000/api/daily
 ```
 
-SQLite files live in `./data` on the host (`bqorbust.db`, plus WAL/SHM files).
+SQLite files live in `./data` on the host (`bqorbust.db`, `analytics.db`, plus WAL/SHM files).
+
+### Reverse proxy network (required when the proxy runs in another Compose project)
+
+If Caddy or Nginx runs in a separate Compose project and reaches the app by container name
+(`bq-or-bust:3000`), both containers must share one Docker network. Otherwise the app lands on
+its own `<project>_default` network and the proxy returns **502** with
+`lookup bq-or-bust ... no such host`.
+
+Create a server-local override so the app joins the proxy's network:
+
+```yaml
+# /opt/bq-or-bust/docker-compose.override.yml
+services:
+  app:
+    networks:
+      - deploy_default
+networks:
+  deploy_default:
+    external: true
+```
+
+Then recreate the container:
+
+```bash
+sudo docker compose up -d --no-build
+sudo docker inspect bq-or-bust -f '{{json .NetworkSettings.Networks}}'
+```
+
+This override is site-specific and intentionally not committed to the repository. If you
+instead run the proxy on the host and proxy to `127.0.0.1:3000`, no override is needed.
+
 
 ---
 
