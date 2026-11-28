@@ -98,6 +98,7 @@
 | D7 | 有真实数据才发“首周最离谱 DNF/榜单”复盘；没有就不发 | 真实榜单截图 |
 
 - 发布窗口先测美东 8–10am（北京 21–23 点，冬令时）与周日早上；两周后按实际点击调整。
+- r/playmygame 必须使用版内固定模板：Game Title / Playable Link / Platform / Description（≥100 words）/ Free to Play Status / Involvement；第一帖文案已按模板改写。
 
 ### 3.4 内容支柱
 

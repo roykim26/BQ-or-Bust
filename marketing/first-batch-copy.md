@@ -15,34 +15,28 @@
 **Title**
 
 ```
-[Browser] BQ or Bust — a 90-second marathon survival sim where your Garmin is disappointed in you
+BQ or Bust — a 90-second marathon survival sim where your Garmin is disappointed in you
 ```
 
-**Body**
+**Body（按 r/playmygame 固定模板填写）**
 
 ```
-Hey r/playmygame,
+Game Title: BQ or Bust
 
-I built a free browser game about marathon day. It compresses 26.2 miles into about 60–90 seconds and 13 checkpoints: you pick a runner archetype, then manage pace, stamina, GI distress, and hype through a pool of 64 questionable race-day events.
+Playable Link: https://game.waystoneai.online/?utm_source=reddit&utm_medium=social&utm_campaign=coldstart&utm_content=playmygame_feedback
 
-A few things that can happen:
+Platform: Web / browser (desktop and mobile). I will add the appropriate flair after posting.
 
-- Someone hands you birthday cake at mile 4. There is frosting. There is no fork.
-- A FREE BEER sign appears at 9:14 a.m. and it is a genuine tactical decision.
-- A photographer stands directly in your race line.
-- Your first bonk gets one automatic revive. Your second bonk is a DNF.
+Description: BQ or Bust is a free browser-based marathon survival sim. You compress 26.2 miles into about 60–90 seconds and 13 checkpoints, picking one of four runner archetypes: Zone 2 Purist, Carbon Plate Bro, Barefoot Lunatic, or Hybrid Athlete. At each checkpoint you manage effort, stamina, GI distress, and hype while choosing from a 64-event race-day pool. A birthday cake aid station, a free beer sign at 9:14 a.m., and a photographer standing in your race line are all real decisions. Your first bonk gets one automatic revive; your second bonk ends the run with a DNF. The game includes a low-poly 3D runner, a Classic text mode for devices without WebGL, a daily UTC seed with a leaderboard, shareable seeds for head-to-head runs, and a 1080x1350 Strava-parody share card.
 
-It runs in the browser, no download or signup, and works on mobile. There is also a daily UTC seed with a leaderboard, plus shareable seeds so you can race the same weather and event deck as a friend.
+Free to Play Status:
+- [X] Free to play
+- [ ] Demo/Key available
+- [ ] Paid (Allowed only on Tuesdays with [TT] in the title)
 
-I would love feedback on:
+Involvement: I am the solo developer. I designed the game, wrote the event pool, and built the React/Three.js frontend and Fastify backend. The BQ brackets are satirical — real Boston standards vary by age, gender, and year.
 
-1. Is the difficulty curve fair, or does it feel random?
-2. Does the humor land, or is it trying too hard?
-3. Anything broken on your phone?
-
-Link: https://game.waystoneai.online/?utm_source=reddit&utm_medium=social&utm_campaign=coldstart&utm_content=playmygame_feedback
-
-Disclosure: I made it. The BQ brackets are satirical — real Boston standards vary by age, gender, and year.
+I would especially love feedback on difficulty balance, whether the humor lands, and any mobile/browser bugs.
 ```
 
 ---
