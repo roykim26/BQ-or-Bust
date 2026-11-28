@@ -476,7 +476,7 @@ Render an offscreen `1080 x 1350` Canvas and export as PNG:
 
 \- \*\*Gear \& Epitaph\*\*: Shoe used + humorous 1-line epitaph quoted in bold.
 
-\- \*\*Footer Watermark\*\*: `Can you survive this exact race? Play at bqorbust.run` + Seed badge.
+\- \*\*Footer Watermark\*\*: `Can you survive this exact race? Play at game.waystoneai.online` + Seed badge.
 
 
 

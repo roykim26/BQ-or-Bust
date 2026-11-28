@@ -495,7 +495,7 @@ function drawFooter(ctx: CanvasRenderingContext2D, data: ShareCardData): void {
 
   ctx.fillStyle = ORANGE;
   ctx.font = '700 17px "IBM Plex Mono", Consolas, monospace';
-  ctx.fillText('PLAY AT BQORBUST.RUN', 64, 1324);
+  ctx.fillText('PLAY AT GAME.WAYSTONEAI.ONLINE', 64, 1324);
 
   const seedText = `SEED ${truncate(data.seed, 14)}`;
   ctx.font = '700 16px "IBM Plex Mono", Consolas, monospace';

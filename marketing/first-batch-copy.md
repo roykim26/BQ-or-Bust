@@ -1,7 +1,7 @@
 # BQ or Bust — 第一批投放文案（可直接复制）
 
 > 使用前：
-> 1. 把 `https://bqorbust.run` 换成最终上线域名；若域名不同，先改分享卡水印并重新构建。
+> 1. 域名已确认：`https://game.waystoneai.online`（2026-11-28 验证首页、`/api/health`、`/api/daily` 正常）；分享卡水印已同步改为新域名，重新部署后生效。
 > 2. 每条链接都带 UTM；`[SEED]` 用游戏里真实跑出来的 seed，发之前自己点一遍。
 > 3. 英文文案面向海外跑者，中文只作为发布位置/用途说明。
 > 4. 所有涉及 BQ 的帖子保留 satirical 说明，避免被跑者纠错后反噬。
@@ -40,7 +40,7 @@ I would love feedback on:
 2. Does the humor land, or is it trying too hard?
 3. Anything broken on your phone?
 
-Link: https://bqorbust.run/?utm_source=reddit&utm_medium=social&utm_campaign=coldstart&utm_content=playmygame_feedback
+Link: https://game.waystoneai.online/?utm_source=reddit&utm_medium=social&utm_campaign=coldstart&utm_content=playmygame_feedback
 
 Disclosure: I made it. The BQ brackets are satirical — real Boston standards vary by age, gender, and year.
 ```
@@ -75,7 +75,7 @@ Dev here. It is a parody, the BQ brackets are fake, and my hamstrings have filed
 Seed: [SEED]
 Same seed + same choices = same weather and events. Post your time and Garmin status.
 
-https://bqorbust.run/?seed=[SEED]&utm_source=reddit&utm_medium=social&utm_campaign=coldstart&utm_content=rcj_meme
+https://game.waystoneai.online/?seed=[SEED]&utm_source=reddit&utm_medium=social&utm_campaign=coldstart&utm_content=rcj_meme
 ```
 
 > 这个版块只接受“像用户自己发的 shitpost”，不要放产品介绍、功能列表、感谢支持。被问再解释。
@@ -104,7 +104,7 @@ Features:
 - 1080x1350 Strava-parody share card
 - Mobile-friendly, no download, no signup
 
-Direct link: https://bqorbust.run/?utm_source=reddit&utm_medium=social&utm_campaign=coldstart&utm_content=webgames_launch
+Direct link: https://game.waystoneai.online/?utm_source=reddit&utm_medium=social&utm_campaign=coldstart&utm_content=webgames_launch
 
 Made by me. Happy to hear what breaks.
 ```
@@ -136,7 +136,7 @@ Thanks either way.
 ```
 Not a training question, but relevant to the taper-madness demographic: I built a free 90-second browser game about marathon day. You pick an archetype, manage pace/stomach/hype through 13 checkpoints, and find out if you BQ or bust. The BQ brackets are satirical; real standards vary.
 
-It is free and there is no signup. Link: https://bqorbust.run/?utm_source=reddit&utm_medium=social&utm_campaign=coldstart&utm_content=marathon_training_weekly
+It is free and there is no signup. Link: https://game.waystoneai.online/?utm_source=reddit&utm_medium=social&utm_campaign=coldstart&utm_content=marathon_training_weekly
 
 I asked the mods before posting this.
 ```
@@ -148,7 +148,7 @@ I asked the mods before posting this.
 ### A5. r/running — weekly thread 评论（D5，可选）
 
 ```
-Free 90-second browser game for anyone whose watch also says UNPRODUCTIVE: you survive marathon day, manage GI/hype/stamina, and chase a satirical BQ bracket. No signup. I made it, so take that as you will: https://bqorbust.run/?utm_source=reddit&utm_medium=social&utm_campaign=coldstart&utm_content=running_weekly
+Free 90-second browser game for anyone whose watch also says UNPRODUCTIVE: you survive marathon day, manage GI/hype/stamina, and chase a satirical BQ bracket. No signup. I made it, so take that as you will: https://game.waystoneai.online/?utm_source=reddit&utm_medium=social&utm_campaign=coldstart&utm_content=running_weekly
 ```
 
 > 只在版块允许的 weekly thread 里发；单独开帖大概率被删。
@@ -200,7 +200,7 @@ I made a thing: a free browser game about marathon day.
 
 No download, no signup, works on your phone. I would love to know if the 3:00 bracket is too brutal.
 
-https://bqorbust.run/?utm_source=facebook&utm_medium=social&utm_campaign=coldstart&utm_content=personal_launch
+https://game.waystoneai.online/?utm_source=facebook&utm_medium=social&utm_campaign=coldstart&utm_content=personal_launch
 
 (Satirical BQ brackets; real standards vary.)
 ```
@@ -220,7 +220,7 @@ I am the dev, so I am biased, but I am mostly curious whether the race feels fai
 **第一条评论**
 
 ```
-Link: https://bqorbust.run/?utm_source=facebook&utm_medium=social&utm_campaign=coldstart&utm_content=fb_group_story
+Link: https://game.waystoneai.online/?utm_source=facebook&utm_medium=social&utm_campaign=coldstart&utm_content=fb_group_story
 Free, no signup. Mods: happy to remove if this is not allowed.
 ```
 
@@ -253,7 +253,7 @@ I made a free 90-second browser game where all four are real options. Link in th
 Seed challenge: same seed, same weather, same event deck. Play the race below, then post your time and Garmin status. No signup.
 
 Seed: [SEED]
-https://bqorbust.run/?seed=[SEED]&utm_source=facebook&utm_medium=social&utm_campaign=coldstart&utm_content=fb_group_challenge
+https://game.waystoneai.online/?seed=[SEED]&utm_source=facebook&utm_medium=social&utm_campaign=coldstart&utm_content=fb_group_challenge
 
 First bonk auto-revives. Second bonk is a DNF. Good luck.
 ```
@@ -265,7 +265,7 @@ First bonk auto-revives. Second bonk is a DNF. Good luck.
 ```
 New daily marathon every UTC midnight. Same seed for everyone, one leaderboard, 64 ways for the day to go wrong.
 
-Free browser game, no download: https://bqorbust.run/?utm_source=facebook&utm_medium=social&utm_campaign=coldstart&utm_content=fb_page_post
+Free browser game, no download: https://game.waystoneai.online/?utm_source=facebook&utm_medium=social&utm_campaign=coldstart&utm_content=fb_page_post
 ```
 
 ---
@@ -303,7 +303,7 @@ That is helpful. The first run is supposed to be a little chaotic, but if the ch
 
 Free browser game. No download, no signup. Can you BQ or will you bust?
 
-https://bqorbust.run/?utm_source=x&utm_medium=social&utm_campaign=coldstart&utm_content=pinned
+https://game.waystoneai.online/?utm_source=x&utm_medium=social&utm_campaign=coldstart&utm_content=pinned
 ```
 
 ---
@@ -360,7 +360,7 @@ Two ways to suffer together:
 ```
 The BQ brackets are satirical (real standards vary by age, gender, and year). The GI distress is not.
 
-Play free: https://bqorbust.run/?utm_source=x&utm_medium=social&utm_campaign=coldstart&utm_content=launch_thread
+Play free: https://game.waystoneai.online/?utm_source=x&utm_medium=social&utm_campaign=coldstart&utm_content=launch_thread
 ```
 
 ---
@@ -394,7 +394,7 @@ Mile 4. Birthday cake. No fork. No rules. This is a real event in the game.
 
 6.
 ```
-Same seed, same weather, same terrible decisions. Challenge a friend: https://bqorbust.run/?utm_source=x&utm_medium=social&utm_campaign=coldstart&utm_content=seed_challenge
+Same seed, same weather, same terrible decisions. Challenge a friend: https://game.waystoneai.online/?utm_source=x&utm_medium=social&utm_campaign=coldstart&utm_content=seed_challenge
 ```
 
 7.
@@ -414,7 +414,7 @@ Runs on your phone. Also has a text mode for when WebGL gives up on you.
 
 10.
 ```
-Boston is a city. BQ is a personality. BQ or Bust is a free browser game: https://bqorbust.run/?utm_source=x&utm_medium=social&utm_campaign=coldstart&utm_content=one_liner
+Boston is a city. BQ is a personality. BQ or Bust is a free browser game: https://game.waystoneai.online/?utm_source=x&utm_medium=social&utm_campaign=coldstart&utm_content=one_liner
 ```
 
 ---
@@ -430,7 +430,7 @@ This is the entire game. Free browser, 90 seconds, same energy.
 **有人发 bonk 故事**
 
 ```
-This is a playable event in BQ or Bust. Free browser game if you want to relive it: https://bqorbust.run/?utm_source=x&utm_medium=social&utm_campaign=coldstart&utm_content=reply_bonk
+This is a playable event in BQ or Bust. Free browser game if you want to relive it: https://game.waystoneai.online/?utm_source=x&utm_medium=social&utm_campaign=coldstart&utm_content=reply_bonk
 ```
 
 **有人纠正 BQ 标准**
@@ -487,18 +487,18 @@ The game's 3:00 bracket is satirical — real standards vary by age, gender, and
 
 | 用途 | 链接 |
 | --- | --- |
-| Reddit r/playmygame | `https://bqorbust.run/?utm_source=reddit&utm_medium=social&utm_campaign=coldstart&utm_content=playmygame_feedback` |
-| Reddit r/RunningCirclejerk | `https://bqorbust.run/?seed=[SEED]&utm_source=reddit&utm_medium=social&utm_campaign=coldstart&utm_content=rcj_meme` |
-| Reddit r/WebGames | `https://bqorbust.run/?utm_source=reddit&utm_medium=social&utm_campaign=coldstart&utm_content=webgames_launch` |
-| Reddit r/Marathon_Training | `https://bqorbust.run/?utm_source=reddit&utm_medium=social&utm_campaign=coldstart&utm_content=marathon_training_weekly` |
-| Reddit r/running | `https://bqorbust.run/?utm_source=reddit&utm_medium=social&utm_campaign=coldstart&utm_content=running_weekly` |
-| Facebook 个人主页 | `https://bqorbust.run/?utm_source=facebook&utm_medium=social&utm_campaign=coldstart&utm_content=personal_launch` |
-| Facebook 群故事帖 | `https://bqorbust.run/?utm_source=facebook&utm_medium=social&utm_campaign=coldstart&utm_content=fb_group_story` |
-| Facebook seed 挑战 | `https://bqorbust.run/?seed=[SEED]&utm_source=facebook&utm_medium=social&utm_campaign=coldstart&utm_content=fb_group_challenge` |
-| Facebook Page | `https://bqorbust.run/?utm_source=facebook&utm_medium=social&utm_campaign=coldstart&utm_content=fb_page_post` |
-| X 置顶 | `https://bqorbust.run/?utm_source=x&utm_medium=social&utm_campaign=coldstart&utm_content=pinned` |
-| X launch thread | `https://bqorbust.run/?utm_source=x&utm_medium=social&utm_campaign=coldstart&utm_content=launch_thread` |
-| X seed 挑战 | `https://bqorbust.run/?seed=[SEED]&utm_source=x&utm_medium=social&utm_campaign=coldstart&utm_content=seed_challenge` |
+| Reddit r/playmygame | `https://game.waystoneai.online/?utm_source=reddit&utm_medium=social&utm_campaign=coldstart&utm_content=playmygame_feedback` |
+| Reddit r/RunningCirclejerk | `https://game.waystoneai.online/?seed=[SEED]&utm_source=reddit&utm_medium=social&utm_campaign=coldstart&utm_content=rcj_meme` |
+| Reddit r/WebGames | `https://game.waystoneai.online/?utm_source=reddit&utm_medium=social&utm_campaign=coldstart&utm_content=webgames_launch` |
+| Reddit r/Marathon_Training | `https://game.waystoneai.online/?utm_source=reddit&utm_medium=social&utm_campaign=coldstart&utm_content=marathon_training_weekly` |
+| Reddit r/running | `https://game.waystoneai.online/?utm_source=reddit&utm_medium=social&utm_campaign=coldstart&utm_content=running_weekly` |
+| Facebook 个人主页 | `https://game.waystoneai.online/?utm_source=facebook&utm_medium=social&utm_campaign=coldstart&utm_content=personal_launch` |
+| Facebook 群故事帖 | `https://game.waystoneai.online/?utm_source=facebook&utm_medium=social&utm_campaign=coldstart&utm_content=fb_group_story` |
+| Facebook seed 挑战 | `https://game.waystoneai.online/?seed=[SEED]&utm_source=facebook&utm_medium=social&utm_campaign=coldstart&utm_content=fb_group_challenge` |
+| Facebook Page | `https://game.waystoneai.online/?utm_source=facebook&utm_medium=social&utm_campaign=coldstart&utm_content=fb_page_post` |
+| X 置顶 | `https://game.waystoneai.online/?utm_source=x&utm_medium=social&utm_campaign=coldstart&utm_content=pinned` |
+| X launch thread | `https://game.waystoneai.online/?utm_source=x&utm_medium=social&utm_campaign=coldstart&utm_content=launch_thread` |
+| X seed 挑战 | `https://game.waystoneai.online/?seed=[SEED]&utm_source=x&utm_medium=social&utm_campaign=coldstart&utm_content=seed_challenge` |
 
 ---
 
