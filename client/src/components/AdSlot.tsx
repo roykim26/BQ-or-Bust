@@ -5,6 +5,15 @@ interface AdSlotProps {
   position: 'top' | 'bottom';
 }
 
+/**
+ * Renders an AdSense unit when one is actually configured.
+ *
+ * When it is not (the default deploy), this returns `null` instead of the old
+ * dashed "AD SLOT // TOP · MOCK INVENTORY · Sponsor the porta-potty fund"
+ * placeholder. That placeholder sat directly under the H1 on a 390x844 first
+ * screen, so every cold visitor's first impression was "this site is not
+ * finished". No ad configured means no visual space, not a mock frame.
+ */
 export function AdSlot({ position }: AdSlotProps) {
   const mode = getAdMode();
   const client = getAdsenseClientId();
@@ -21,38 +30,22 @@ export function AdSlot({ position }: AdSlotProps) {
     }
   }, [configured]);
 
+  if (!configured) return null;
+
   return (
-    <aside className={`w-full ${configured ? 'mt-4' : ''}`} aria-label="Advertisement">
+    <aside className="mt-4 w-full" aria-label="Advertisement">
       <div className={`w-full ${minHeight}`}>
-        {configured ? (
-          <>
-            <span className="mb-1 block font-mono text-[8px] font-semibold uppercase tracking-[0.24em] text-slate-400">
-              Advertisement
-            </span>
-            <ins
-              className="adsbygoogle block w-full"
-              style={{ display: 'block' }}
-              data-ad-client={client}
-              data-ad-slot={slot}
-              data-ad-format="auto"
-              data-full-width-responsive="true"
-            />
-          </>
-        ) : (
-          <div
-            className={`flex ${minHeight} w-full items-center justify-between border border-dashed border-slate-300 bg-white/60 px-3 py-2`}
-          >
-            <span className="font-mono text-[9px] font-semibold uppercase tracking-[0.2em] text-slate-400">
-              Ad slot // {position}
-            </span>
-            <span className="hidden font-mono text-[9px] uppercase tracking-[0.16em] text-slate-300 sm:block">
-              Sponsor the porta-potty fund
-            </span>
-            <span className="font-mono text-[9px] uppercase tracking-[0.16em] text-slate-300 sm:hidden">
-              Mock inventory
-            </span>
-          </div>
-        )}
+        <span className="mb-1 block font-mono text-[8px] font-semibold uppercase tracking-[0.24em] text-slate-400">
+          Advertisement
+        </span>
+        <ins
+          className="adsbygoogle block w-full"
+          style={{ display: 'block' }}
+          data-ad-client={client}
+          data-ad-slot={slot}
+          data-ad-format="auto"
+          data-full-width-responsive="true"
+        />
       </div>
     </aside>
   );

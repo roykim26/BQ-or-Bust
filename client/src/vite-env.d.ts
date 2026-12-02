@@ -6,6 +6,7 @@ interface ImportMetaEnv {
   readonly VITE_ADSENSE_SLOT_TOP?: string;
   readonly VITE_ADSENSE_SLOT_BOTTOM?: string;
   readonly VITE_AD_REWARD_FALLBACK?: 'grant' | 'deny';
+  readonly VITE_AD_MOCK_OVERLAY?: '1';
   readonly VITE_API_BASE?: string;
   readonly VITE_DISABLE_3D?: string;
   readonly VITE_ANALYTICS_MODE?: 'on' | 'off';

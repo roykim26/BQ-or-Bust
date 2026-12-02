@@ -91,6 +91,11 @@ export function initAds(): void {
   document.head.appendChild(script);
 }
 
+// The fake "MOCK AD · NO MONEY CHANGED HANDS" overlay used to be shown to real
+// visitors whenever VITE_AD_MODE was unset, which is the default deploy. It made
+// the product look unfinished on the very screen where a revive is offered, so
+// the mock path now resolves instantly and silently. A dev-only overlay is kept
+// behind `VITE_AD_MOCK_OVERLAY=1` for visually checking the ad break flow.
 function showMockOverlay(eyebrow: string, title: string, seconds: number): Promise<void> {
   const previousOverflow = document.body.style.overflow;
   document.body.style.overflow = 'hidden';
@@ -163,12 +168,18 @@ function showMockOverlay(eyebrow: string, title: string, seconds: number): Promi
   });
 }
 
+function mockOverlayEnabled(): boolean {
+  return import.meta.env.VITE_AD_MOCK_OVERLAY === '1';
+}
+
 export async function showRewardedAd(): Promise<boolean> {
   if (getAdMode() === 'mock') {
     if (mockAdActive) return false;
     mockAdActive = true;
     lastRewardSource = 'mock';
-    await showMockOverlay('SPONSOR BREAK', 'Brewing Emergency Espresso...', 3);
+    if (mockOverlayEnabled()) {
+      await showMockOverlay('SPONSOR BREAK', 'Brewing Emergency Espresso...', 3);
+    }
     mockAdActive = false;
     return true;
   }
@@ -236,7 +247,9 @@ export async function showInterstitial(): Promise<void> {
   lastInterstitialAt = Date.now();
 
   if (getAdMode() === 'mock') {
-    await showMockOverlay('INTERMISSION', 'Recruiting Fresh Legs...', 2);
+    if (mockOverlayEnabled()) {
+      await showMockOverlay('INTERMISSION', 'Recruiting Fresh Legs...', 2);
+    }
     return;
   }
 
