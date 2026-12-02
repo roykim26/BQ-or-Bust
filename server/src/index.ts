@@ -212,12 +212,12 @@ app.get<{ Params: { id: string } }>('/r/:id/og.png', async (request, reply) => {
 app.get<{ Params: { id: string } }>('/r/:id', async (request, reply) => {
   const { id } = request.params;
   if (!/^[A-Za-z0-9_-]{1,32}$/.test(id)) {
-    return reply.code(404).type('text/html; charset=utf-8').send(renderNotFound());
+    return sendNotFound(reply);
   }
 
   const run = getRun(id);
   if (!run || !indexTemplate) {
-    return reply.code(404).type('text/html; charset=utf-8').send(renderNotFound());
+    return sendNotFound(reply);
   }
 
   const host = request.headers.host ?? 'localhost';
@@ -285,6 +285,19 @@ function renderNotFound(): string {
 </html>`;
 }
 
+/**
+ * Every 404 page goes through here so they all carry `no-store`. Without it a
+ * CDN is free to keep a typo'd URL's 404 around, and a route added later would
+ * stay "not found" for whoever hit the bad URL first.
+ */
+function sendNotFound(reply: FastifyReply) {
+  return reply
+    .code(404)
+    .type('text/html; charset=utf-8')
+    .header('Cache-Control', 'no-store')
+    .send(indexTemplate ? renderNotFound() : 'Not found.');
+}
+
 app.setNotFoundHandler((request, reply) => {
   const pathname = (request.raw.url ?? '/').split('?')[0] ?? '/';
 
@@ -298,11 +311,7 @@ app.setNotFoundHandler((request, reply) => {
   }
 
   if (!isSpaRoute(pathname) || !indexTemplate) {
-    return reply
-      .code(404)
-      .type('text/html; charset=utf-8')
-      .header('Cache-Control', 'no-store')
-      .send(indexTemplate ? renderNotFound() : 'Not found.');
+    return sendNotFound(reply);
   }
 
   return sendShell(reply);
