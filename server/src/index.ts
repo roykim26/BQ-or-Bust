@@ -210,12 +210,12 @@ app.get<{ Params: { id: string } }>('/r/:id/og.png', async (request, reply) => {
 app.get<{ Params: { id: string } }>('/r/:id', async (request, reply) => {
   const { id } = request.params;
   if (!/^[A-Za-z0-9_-]{1,32}$/.test(id)) {
-    return sendShell(reply);
+    return reply.code(404).type('text/html; charset=utf-8').send(renderNotFound());
   }
 
   const run = getRun(id);
   if (!run || !indexTemplate) {
-    return sendShell(reply);
+    return reply.code(404).type('text/html; charset=utf-8').send(renderNotFound());
   }
 
   const host = request.headers.host ?? 'localhost';
@@ -239,6 +239,50 @@ if (clientDist) {
   app.log.warn('client/dist not found; serving API only until the client is built.');
 }
 
+/**
+ * Paths the SPA actually renders. Anything else is a real 404: without this
+ * list the SPA fallback answered every typo'd URL with the home page and a 200,
+ * which made /nope look like a valid page to crawlers and to link checkers.
+ * Keep in sync with FOOTER_PAGE_KINDS in client/src/components/FooterPages.tsx.
+ */
+const SPA_ROUTES = new Set(['/', '/glossary', '/about', '/privacy', '/terms']);
+
+function isSpaRoute(pathname: string): boolean {
+  const normalized = pathname.length > 1 ? pathname.replace(/\/+$/, '') || '/' : pathname;
+  return SPA_ROUTES.has(normalized);
+}
+
+function renderNotFound(): string {
+  return `<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <meta name="robots" content="noindex, follow" />
+    <title>404 — BQ or Bust</title>
+    <style>
+      :root { color-scheme: dark; }
+      body { margin: 0; min-height: 100vh; display: grid; place-items: center; background: #0F172A; color: #F8FAFC;
+             font-family: ui-sans-serif, system-ui, -apple-system, "Segoe UI", sans-serif; padding: 2rem; }
+      main { max-width: 34rem; }
+      .kicker { font-family: ui-monospace, Consolas, monospace; font-size: .8rem; letter-spacing: .3em;
+                text-transform: uppercase; color: #FC4C02; }
+      h1 { font-size: clamp(2.5rem, 8vw, 4.5rem); letter-spacing: -.03em; margin: .5rem 0 0; line-height: .95; }
+      p { color: #94A3B8; line-height: 1.6; }
+      a { color: #FC4C02; font-weight: 700; }
+    </style>
+  </head>
+  <body>
+    <main>
+      <p class="kicker">404 // Off course</p>
+      <h1>Wrong turn at the aid station.</h1>
+      <p>This page does not exist. The marathon, however, does.</p>
+      <p><a href="/">Back to the start line</a></p>
+    </main>
+  </body>
+</html>`;
+}
+
 app.setNotFoundHandler((request, reply) => {
   const pathname = (request.raw.url ?? '/').split('?')[0] ?? '/';
 
@@ -246,8 +290,17 @@ app.setNotFoundHandler((request, reply) => {
     return reply.code(404).send({ error: 'Not found.' });
   }
 
+  // Never let the SPA fallback swallow ads.txt, robots.txt, or missing assets.
   if (/\.[a-z0-9]{1,8}$/i.test(pathname)) {
     return reply.code(404).send({ error: 'Not found.' });
+  }
+
+  if (!isSpaRoute(pathname) || !indexTemplate) {
+    return reply
+      .code(404)
+      .type('text/html; charset=utf-8')
+      .header('Cache-Control', 'no-store')
+      .send(indexTemplate ? renderNotFound() : 'Not found.');
   }
 
   return sendShell(reply);
