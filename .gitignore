@@ -6,7 +6,10 @@ dist/
 *.tsbuildinfo
 
 # Runtime data (SQLite lives on the host volume)
-data/
+# Anchored to the repo root / server dir on purpose: a bare `data/` also matches
+# client/src/data, which holds real source (glossary, archetypes, events).
+/data/
+/server/data/
 *.db
 *.db-journal
 *.db-wal
@@ -26,6 +29,9 @@ coverage/
 
 # Local screenshots and debug captures
 .screenshots/
+# Audit/probe workspace: CDP drivers, batch sims, generated screenshots and
+# throwaway SQLite files. Reproducible, so it stays out of the repo.
+.audit/
 
 # OS / editor noise
 .DS_Store

@@ -6,6 +6,7 @@ import {
   DEFAULT_TARGET_TIME_SEC,
   MILE_MILESTONES,
   advanceSegment,
+  baselinePerformance,
   beginSegment,
   completeActiveSegment,
   computePerformanceDelta,
@@ -401,7 +402,7 @@ describe('finish evaluation', () => {
 });
 
 describe('determinism boundary', () => {
-  it('does not change the event sequence when performance is applied', () => {
+  it('treats a missing performance as the classic baseline', () => {
     const classic = createTestSession('event-sequence');
     const hybrid = createTestSession('event-sequence');
 
@@ -409,14 +410,50 @@ describe('determinism boundary', () => {
       advanceSegment(classic);
     });
 
+    // Same race, but the 3D path settles each segment with an explicit
+    // performance. Passing the baseline by hand must be indistinguishable from
+    // passing null, which is what lets the server replay either renderer.
     const hybridEvents = collectEventIds(hybrid, () => {
       const plan = beginSegment(hybrid);
       if (plan) {
-        completeActiveSegment(hybrid, performance());
+        completeActiveSegment(hybrid, baselinePerformance(plan));
       }
     });
 
     expect(hybridEvents).toEqual(classicEvents);
     expect(hybridEvents.length).toBeGreaterThan(0);
+  });
+
+  it('gives classic runs the same finish times as the 3D baseline', () => {
+    const classic = createTestSession('parity');
+    const hybrid = createTestSession('parity');
+
+    while (!isRaceOver(classic.state)) {
+      if (classic.state.status === 'BONK_RESCUE') {
+        reviveFromBonk(classic);
+        continue;
+      }
+      if (classic.state.currentEvent) {
+        resolveEventChoice(classic, 0);
+        continue;
+      }
+      advanceSegment(classic);
+    }
+
+    while (!isRaceOver(hybrid.state)) {
+      if (hybrid.state.status === 'BONK_RESCUE') {
+        reviveFromBonk(hybrid);
+        continue;
+      }
+      if (hybrid.state.currentEvent) {
+        resolveEventChoice(hybrid, 0);
+        continue;
+      }
+      const plan = beginSegment(hybrid);
+      if (plan) completeActiveSegment(hybrid, baselinePerformance(plan));
+    }
+
+    expect(hybrid.state.elapsedTimeSec).toBe(classic.state.elapsedTimeSec);
+    expect(hybrid.state.status).toBe(classic.state.status);
   });
 });
