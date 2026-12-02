@@ -16,6 +16,7 @@ import {
 import { closeDb, getDailyBoard, getDailyRank, getRun, insertRun } from './db.js';
 import { buildPacerGhosts, countGhostsAhead, mergeBoard } from './ghosts.js';
 import { renderSharedHtml } from './og.js';
+import { renderRunOgPng } from './ogImage.js';
 import { validateRunPayload } from './validation.js';
 import { getDailySeed, getDailyWeather, getUtcDate } from './weather.js';
 
@@ -173,6 +174,39 @@ app.get<{ Params: { id: string } }>('/api/runs/:id', async (request, reply) => {
   return run;
 });
 
+app.get<{ Params: { id: string } }>('/r/:id/og.png', async (request, reply) => {
+  const { id } = request.params;
+  if (!/^[A-Za-z0-9_-]{1,32}$/.test(id)) {
+    return reply.code(404).send({ error: 'Run not found.' });
+  }
+
+  const run = getRun(id);
+  if (!run) {
+    return reply.code(404).send({ error: 'Run not found.' });
+  }
+
+  const host = request.headers.host ?? 'localhost';
+  const siteOrigin = `${request.protocol}://${host}`;
+
+  let png: Buffer | null = null;
+  try {
+    png = renderRunOgPng(run, siteOrigin);
+  } catch (error) {
+    request.log.warn({ err: error, id }, 'og image render failed; falling back to the static card');
+  }
+
+  // Fonts missing or a rasteriser failure must not break sharing: fall back to
+  // the branded static card rather than 500 in the middle of a social unfurl.
+  if (!png) {
+    return reply.redirect('/og.png', 302);
+  }
+
+  return reply
+    .type('image/png')
+    .header('Cache-Control', 'public, max-age=86400, immutable')
+    .send(png);
+});
+
 app.get<{ Params: { id: string } }>('/r/:id', async (request, reply) => {
   const { id } = request.params;
   if (!/^[A-Za-z0-9_-]{1,32}$/.test(id)) {
@@ -186,7 +220,7 @@ app.get<{ Params: { id: string } }>('/r/:id', async (request, reply) => {
 
   const host = request.headers.host ?? 'localhost';
   const shareUrl = `${request.protocol}://${host}${request.raw.url ?? `/r/${id}`}`;
-  const imageUrl = `${request.protocol}://${host}/og.png`;
+  const imageUrl = `${request.protocol}://${host}/r/${id}/og.png`;
 
   return reply
     .type('text/html; charset=utf-8')
