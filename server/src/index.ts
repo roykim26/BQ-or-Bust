@@ -133,7 +133,9 @@ app.get('/api/daily', async (_request, reply) => {
   // the leaderboard modal from re-querying SQLite on every open. 20s is short
   // enough that a just-finished run shows up on the next refresh; stale-while-
   // revalidate lets a proxy serve a stale copy while it revalidates.
-  return reply.send({
+  return reply
+    .header('Cache-Control', 'public, max-age=20, stale-while-revalidate=60')
+    .send({
       date,
       seed,
       weather: getDailyWeather(seed),
