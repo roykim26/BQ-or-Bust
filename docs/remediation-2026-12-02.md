@@ -281,7 +281,7 @@ src/types/game.ts(20,8): error TS2307: Cannot find module '@bq-or-bust/engine'
 
 **方法记录**：一个文件里混着两个主题的改动时，用 `git hash-object -w --path <p> <变体>` + `git update-index --cacheinfo` 把中间版本塞进暂存区，最后 `git -c sequence.editor=true rebase --autosquash -i` 压掉 `fixup!`。PowerShell 下给 git 传空 editor 必须用 `-c sequence.editor=true`，用 `.cmd` 脚本会因路径空格失败。
 
-**证据**：`git diff c6278dd HEAD`（rebase 前后）零差异，即历史重排没改任何内容；`git rev-list --left-right --count origin/main...HEAD` → `0 0`。
+**证据**：`git diff c6278dd HEAD` 只剩两处文档改动（即上面这节 R-15 与审计报告里一处 IP 脱敏），代码零差异——历史重排没改任何内容；`git rev-list --left-right --count origin/main...HEAD` → `0 0`。
 
 ---
 
@@ -297,3 +297,15 @@ src/types/game.ts(20,8): error TS2307: Cannot find module '@bq-or-bust/engine'
 | 4 | 复跑线上抽查 | 服务器 | 否 |
 
 第 2 步之前 `/api/daily` 会同时出现真人旧数据与 PACER GHOSTS，榜单看着会有点怪，但不影响功能。
+
+**部署后怎么一眼确认上的是新版**（三秒判断，2026-12-02 复查时线上三项都还是旧值）：
+
+| 探针 | 旧版（现在线上） | 新版（部署后应看到） |
+|---|---|---|
+| `GET /nope` | `200` | `404` |
+| `GET /api/daily` 的 `Cache-Control` | 无 | `public, max-age=20, stale-while-revalidate=60` |
+| `GET /api/daily` 的 `ghostCount` | 字段不存在，`runs` 只有 2 条旧数据 | `14`，`runs` 里带 `ghost: true` |
+
+```bash
+node -e "const d=await fetch('https://game.waystoneai.online/api/daily');console.log(d.status, d.headers.get('cache-control'), (await d.json()).ghostCount)"
+```
