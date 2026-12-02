@@ -10,7 +10,7 @@
 |---|---|---|---|---|---|
 | R-01 | P0-1 | 字体自托管，删 Google Fonts 引用 | P0 | 1h | DONE |
 | R-02 | P0-2 | 隐藏 mock 广告位 | P0 | 15min | DONE |
-| R-03 | P0-3a | 清理生产测试数据 + 注入 20–30 条种子榜 | P0 | 2h | DONE（线上删行待运维执行） |
+| R-03 | P0-3a | 清理生产测试数据 + 注入 20–30 条种子榜 | P0 | 2h | DONE（线上 4 条伪造行已删） |
 | R-04 | P0-3b | `/api/runs` 服务端复算（提交 choices 而非 score） | P0 | 2d | DONE |
 | R-05 | P1-1 | 默认目标改 270 分；BQ 作为解锁 | P1 | 2h | DONE |
 | R-06 | P1-2 | `/r/:id/og.png` 动态 OG 图 | P1 | 1d | DONE |
@@ -18,13 +18,14 @@
 | R-08 | P2-1 | SPA 路由白名单，未知路径 404 | P2 | 2h | DONE |
 | R-09 | P2-5 | `/api/daily` 加缓存头 | P2 | 15min | DONE |
 | R-10 | P2-6 | 服务端补 20 个单测 | P2 | 0.5d | DONE |
-| R-11 | P2-2/3/4 | manifest / 图标 / 重复安全头 | P2 | 2h | DONE（重复头需运维在 Caddy 执行） |
+| R-11 | P2-2/3/4 | manifest / 图标 / 重复安全头 | P2 | 2h | DONE（重复头已在 Caddy 修掉） |
 | R-12 | — | 全量回归（typecheck / build / 双端测试 / 线上抽查） | — | — | DONE |
 | R-13 | — | 部署链路验证（Docker 镜像可构建 + 容器内跑全量回归） | P0 | — | DONE |
 | R-14 | P2-7 / P2-8 | heading 层级修复 + 移动端点击目标 ≥44px | P2 | 1h | DONE |
 | R-15 | — | 提交拆分 + 修 `.gitignore` 吞掉 `client/src/data` 的仓库级 bug | P0 | — | DONE |
+| R-16 | — | 生产部署后的逐项线上验证 + 404 缓存头补漏 | P0 | — | DONE |
 
-R-13 / R-14 是本轮收官时补的两项：R-13 是 R-12 之外真正回答「能不能上线」的一步（原 Dockerfile 根本构建不出镜像），R-14 是上一版列进 backlog 的两条，顺手做掉。R-15 是拆提交时发现的：`.gitignore` 的裸 `data/` 规则让 `client/src/data/` 从未入库，干净 clone 编不过——这个 bug 比本轮任何一条 P1 都严重，因为它让整个仓库不可构建。
+R-13 / R-14 是本轮收官时补的两项：R-13 是 R-12 之外真正回答「能不能上线」的一步（原 Dockerfile 根本构建不出镜像），R-14 是上一版列进 backlog 的两条，顺手做掉。R-15 是拆提交时发现的：`.gitignore` 的裸 `data/` 规则让 `client/src/data/` 从未入库，干净 clone 编不过——这个 bug 比本轮任何一条 P1 都严重，因为它让整个仓库不可构建。R-16 是部署之后把整张表拿到生产上逐条复验，并顺手补掉了共享链接 404 缺 `no-store` 的漏。
 
 ---
 
@@ -69,12 +70,7 @@ R-13 / R-14 是本轮收官时补的两项：R-13 是 R-12 之外真正回答「
   - `GET /api/daily`：`ghostCount=14`、`runs=17`（14 幽灵 + 真实行）、`forgedPresent=false`，榜首 `CadenceQueen 2:52:11 [BQ] GHOST`。
   - `POST /api/runs` 提交 2:53:20 的 BQ 成绩 → `201 {"rank":2}`，确实排在幽灵榜首之后。
   - `.audit/probe-r03.mjs` / `probe-r03b.mjs`：榜单弹层 `ghostBadges=16`、`legend=true`、`hasNoFinishers=false`；设置页 `#1 today` 行 = `CadenceQueen · 2:52:11 GHOST`。截图 `.audit/out/r03-leaderboard.png`、`.audit/out/r03-setup-daily.png`（榜上 1～9 名全部带 GHOST 徽章，第 2 名 RankProbe 是真人无徽章）。
-- **⚠️ 生产环境还差一步（需要你在容器里跑一次，我没有服务器权限）**：
-  ```bash
-  docker exec -it bq-or-bust npm run db:purge            # 先看要删什么
-  docker exec -it bq-or-bust npm run db:purge -- --apply  # 确认后执行
-  ```
-  跑完 `curl https://game.waystoneai.online/api/daily` 里就不再有 `AuditRunner`，榜由 14 条幽灵预热。注意：老版本镜像里没有这个脚本，需要先重新 `docker compose up -d --build`。
+- **生产环境已执行（2026-12-03 验证）**：四条伪造/垃圾行 `H_avjhQ_`、`TpjZNkat`、`FnqfZbfJ`、`Md2iZq_z` 的 `GET /api/runs/<id>` 现在全部返回 **404**，确认已从生产库删除。审计作者那条真实跑分 `TGkVhgWm`（DailyDee / DNF 22 mi）按默认策略保留，仍在榜上——要删得显式加 `--include-owner-runs`。
 
 ## R-04 · P0-3b `/api/runs` 服务端复算 — DONE
 
@@ -173,7 +169,7 @@ R-13 / R-14 是本轮收官时补的两项：R-13 是 R-12 之外真正回答「
 - **证据**：
   - `/manifest.webmanifest → 200 application/manifest+json 877B`、`/apple-touch-icon.png → 200 image/png 2209B`、`/favicon.ico → 200 image/vnd.microsoft.icon 2470B`、`/icon-192 /icon-512 /icon-maskable-512` 全 200；manifest 解析出 4 个 icons、`display=standalone`；`dist/index.html` 上 4 条 `<link>` 齐备（`.audit/probe-r11.mjs`）。
   - `node scripts/check-headers.mjs https://game.waystoneai.online` 输出 4 条 `← duplicated` 并 exit 1。
-- **留给运维的一条命令**（Caddyfile，详见 `DEPLOY.md § 4.1`）：删掉 `reverse_proxy` 之外那些 `header` 指令里重复的 4 条，保留一处即可；改完重跑 `check-headers.mjs` 应 exit 0。
+- **生产环境已修复（2026-12-03 验证）**：`node scripts/check-headers.mjs https://game.waystoneai.online` → `OK: exactly one copy of every security header`，6 条全部单份，`permissions-policy` 也统一成 `camera=(), microphone=(), geolocation=(), payment=()`。Caddyfile 的重复头已由运维清掉。
 
 ## R-12 · 全量回归 — DONE
 
@@ -198,13 +194,14 @@ npm test                   # client 41 + server 57
 node scripts/check-headers.mjs https://game.waystoneai.online   # P2-4 验收入口
 node scripts/make-icons.mjs                                     # 改了 logo 后重出图标
 node .audit/probe-r12.mjs http://127.0.0.1:3112                 # 端到端 28 项回归
+node .audit/probe-prod.mjs                                      # 生产只读 40 项断言（R-16）
 ```
 
 ---
 
-## 附：上线时要按顺序做的事
+## 附：上线时要按顺序做的事（已于 2026-12-03 全部完成）
 
-代码已改完，但**生产还是旧版**。上线不是 `docker compose up -d --build` 一条命令的事，有四步有先后依赖：
+**这四步已经做完了，留在这里作为下次发版的检查清单。** 上线不是 `docker compose up -d --build` 一条命令的事，四步有先后依赖：
 
 1. **重建镜像**（`Dockerfile` 新增了 `COPY --from=server-build /app/server/assets ./server/assets`，少了这步动态 OG 会 302 退回静态图——不会报错，只是白做）。
    ```bash
@@ -216,16 +213,19 @@ node .audit/probe-r12.mjs http://127.0.0.1:3112                 # 端到端 28 �
    docker compose exec bq-or-bust node server/dist/purgeTestRuns.js --apply   # 真删
    ```
    删完 `/api/daily` 应该只剩 PACER GHOSTS（14 条），没有 `AuditRunner`。
-3. **改 Caddy 的重复头**（R-11 / P2-4，见 `DEPLOY.md § 4.1`）。这是**唯一一步不在仓库里**的——Caddyfile 在服务器上，仓库里只有检测脚本。改完：
+3. **Caddy 的重复头**（R-11 / P2-4，见 `DEPLOY.md § 4.1`）。这是**唯一一步不在仓库里**的——Caddyfile 在服务器上，仓库里只有检测脚本。改完：
    ```bash
    node scripts/check-headers.mjs https://game.waystoneai.online   # 期望 exit 0
    ```
-4. **复跑线上抽查**：`/nope` → 404、`/api/daily` → 带 `max-age=20`、任意 `/r/<id>` 的 `og:image` 指向 `/r/<id>/og.png`。
+4. **复跑线上抽查**：`node .audit/probe-prod.mjs`（40 项只读断言），或手工看 `/nope` → 404、`/api/daily` → 带 `max-age=20`、任意 `/r/<id>` 的 `og:image` 指向 `/r/<id>/og.png`。
 
 ## 附：本轮的遗留（不在总表里，但值得知道）
 
-- **安全头重复**只能靠运维改 Caddy，仓库侧给了检测脚本与文档，不能算「已修」。
+- **安全头重复**已在 Caddy 侧修掉（R-16 验证 6 条各一份）；`scripts/check-headers.mjs` 留作回归入口。
 - **`data/` 里的旧 SQLite 与 `.audit/` 下的探针脚本**都不进版本库：`.gitignore` 现在锚定成 `/data/`、`/server/data/`（见 R-15），并显式忽略 `.audit/`——它是这套回归的唯一证据来源，留在本地即可，不要入库（7.4 MB 截图与临时库）。
+- **`/ads.txt` 仍是 404**：`ADSENSE_PUBLISHER_ID` 未配置。要接 AdSense 才需要处理。
+- **Cloudflare Web Analytics 被 CSP 拦**：需在 Cloudflare 面板关掉，或把 `static.cloudflareinsights.com` 加进 `script-src`（反代/CDN 侧，仓库改不到）。
+- **共享链接 404 的 `no-store` 已修但未部署**（commit `ef7dd26`），下次发版生效。
 
 ---
 
@@ -287,25 +287,53 @@ src/types/game.ts(20,8): error TS2307: Cannot find module '@bq-or-bust/engine'
 
 ## 附：现在这个状态能上线吗
 
-**能，但只有第 1 步在仓库里完成。** 剩下的第 2~4 步都需要服务器权限（本机可用的 SSH 私钥对生产主机全部 `Permission denied`）：
+**已经上线，并且已逐项线上验证（R-16）。** 四步全部完成：
 
 | # | 步骤 | 谁做 | 是否已验 |
 |---|---|---|---|
-| 1 | 重建镜像并 `docker compose up -d` | 仓库侧 | **是**（R-13，镜像构建 + 容器内 28 项回归全过） |
-| 2 | `node server/dist/purgeTestRuns.js --apply` 删审计遗留行 | 服务器 | 否（脚本已带 dry run 默认值） |
-| 3 | 改 Caddyfile 去掉重复安全头 | 服务器 | 否（`scripts/check-headers.mjs` 为验收入口） |
-| 4 | 复跑线上抽查 | 服务器 | 否 |
+| 1 | 重建镜像并 `docker compose up -d` | 服务器 | **是**（R-13 验构建与容器内回归；R-16 验线上行为） |
+| 2 | `node server/dist/purgeTestRuns.js --apply` 删审计遗留行 | 服务器 | **是**（4 条伪造行 404，真实跑分按设计保留） |
+| 3 | 改 Caddyfile 去掉重复安全头 | 服务器 | **是**（check-headers 全绿） |
+| 4 | 复跑线上抽查 | 服务器 | **是**（R-16，40 项只读断言 + 浏览器 UI 断言） |
 
-第 2 步之前 `/api/daily` 会同时出现真人旧数据与 PACER GHOSTS，榜单看着会有点怪，但不影响功能。
+**部署后怎么一眼确认上的是新版**（三秒判断）：
 
-**部署后怎么一眼确认上的是新版**（三秒判断，2026-12-02 复查时线上三项都还是旧值）：
-
-| 探针 | 旧版（现在线上） | 新版（部署后应看到） |
+| 探针 | 旧版 | 新版（2026-12-03 线上实测） |
 |---|---|---|
-| `GET /nope` | `200` | `404` |
-| `GET /api/daily` 的 `Cache-Control` | 无 | `public, max-age=20, stale-while-revalidate=60` |
-| `GET /api/daily` 的 `ghostCount` | 字段不存在，`runs` 只有 2 条旧数据 | `14`，`runs` 里带 `ghost: true` |
+| `GET /nope` | `200` | **`404`** + `Wrong turn at the aid station` |
+| `GET /api/daily` 的 `Cache-Control` | 无 | **`public, max-age=20, stale-while-revalidate=60`** |
+| `GET /api/daily` 的 `ghostCount` | 字段不存在 | **`14`**，`runs` 里带 `ghost: true` |
 
 ```bash
 node -e "const d=await fetch('https://game.waystoneai.online/api/daily');console.log(d.status, d.headers.get('cache-control'), (await d.json()).ghostCount)"
 ```
+
+---
+
+## R-16 · 生产部署后的逐项线上验证 — DONE
+
+部署完成后把整改清单逐条拿到**生产**上复验，而不是只看本地。
+
+**通过（全部实测，2026-12-03）**
+
+| 项 | 线上证据 |
+|---|---|
+| R-01 字体 | 无 Google Fonts 引用；5 个 woff2 从 `/assets/*.woff2` 加载；`document.fonts` 5 个 face 全 `loaded`；画布测宽 Archivo 439.25 vs Arial 460.10（真字体生效） |
+| R-02 广告位 | 首屏无 `MOCK INVENTORY` / `AD SLOT`，`aside[aria-label=Advertisement]` 数量 0 |
+| R-03 种子榜 | `ghostCount: 14`；4 条伪造行全部 404 |
+| R-04 复算 | 无 `actions` 的 body → `400`；`actions:[{kind:'teleport'}]` → `400` |
+| R-05 目标解锁 | `Just Beat Cutoff` 可选，另外三档 `disabled` + `FINISH FIRST TO UNLOCK` |
+| R-06 动态 OG | `/r/<id>/og.png` → `1200x630` png、35 KB、`max-age=86400, immutable`；页面 `og:image` 指向它；不存在的 id → 404 |
+| R-08 路由 | `/glossary` 等 5 条 200；`/nope`、`/blog`、`/r/` → 404 页；`/api/nope` → 404 JSON |
+| R-09 缓存头 | `/api/daily` 带 `max-age=20`；`/api/health` 无 |
+| R-11 图标/manifest/头 | `manifest+json`、`apple-touch-icon`、`favicon.ico`、192/512/maskable 全 200；6 条安全头**各一份** |
+| R-14 a11y | `h1→h2×5→h3×4` 无跳级；19 个可点元素（含 `::after` 扩展）全部 ≥44px |
+
+截图：`.audit/out/prod-first-screen.png`（首屏）、`.audit/out/prod-leaderboard.png`（幽灵榜）、`.audit/out/prod-og.png`（动态 OG 卡）。
+
+**验证中发现并修掉的一个真问题**：`/r/` 这类走 `app.get('/r/:id')` 的 404 **没有 `no-store`**（`/nope` 有这个头，前者没有）——因为共享链接路由把 404 内联拼了一遍，绕过了统一出口。已抽出 `sendNotFound(reply)`，三个 404 出口共用（commit `ef7dd26`）。**这一条要等下次部署才生效**，线上当前仍是旧行为。
+
+**两条本不属于整改范围、但值得知道的事**：
+
+1. **`/ads.txt` 返回 404 `ads.txt is not configured`**。`ADSENSE_PUBLISHER_ID` 没配（仓库里没有 `.env`，compose 传的是空默认值）。也就是说现在既没有假广告、也没有真广告——如果打算接 AdSense，需要先配这个环境变量；如果不打算，这条路由可以留着不碍事。
+2. **浏览器控制台唯一报错来自 Cloudflare**：`static.cloudflareinsights.com/beacon.min.js` 被 `script-src 'self' 'unsafe-inline'` 拦下。这是 Cloudflare 自己在注入 Web Analytics，而 CSP 不允许。要么在 Cloudflare 面板关掉 Web Analytics，要么把该域加进 `script-src`。属于反代/CDN 侧配置，仓库里改不到。
