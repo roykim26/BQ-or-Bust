@@ -1,12 +1,20 @@
-import type { NewRunRecord, RunMode, RunStatus } from './db.js';
+import {
+  ARCHETYPES,
+  MAX_REPLAY_ACTIONS,
+  replayRun,
+  type EffortLevel,
+  type RunAction,
+  type SegmentPerformance,
+} from '@bq-or-bust/engine';
+import type { NewRunRecord, RunMode } from './db.js';
 import { getUtcDate } from './weather.js';
 
 const MODES: readonly RunMode[] = ['standard', 'daily'];
-const STATUSES: readonly RunStatus[] = ['BQ_QUALIFIED', 'FINISHED', 'DNF'];
-const MAX_DISTANCE = 26.2;
-const MIN_MARATHON_TIME_SEC = 7000;
+const GARMIN_STATUSES = ['UNPRODUCTIVE', 'STRAINED', 'RECOVERY', 'PEAKING'] as const;
+const EFFORTS = ['zone2', 'steady', 'send_it'] as const;
 const GARMIN_MAX_LENGTH = 30;
 const EPITAPH_MAX_LENGTH = 200;
+const DEFAULT_TARGET_TIME_SEC = 16200;
 
 export type ValidationResult =
   | { ok: true; value: Omit<NewRunRecord, 'id'> }
@@ -39,6 +47,97 @@ function roundTo2(value: number): number {
   return Math.round(value * 100) / 100;
 }
 
+/** Clamps every counter; the engine also clamps, this is defence in depth. */
+function readPerformance(value: Record<string, unknown>): SegmentPerformance {
+  const num = (key: string) => {
+    const parsed = readNumber(value[key]);
+    return parsed === null ? 0 : Math.min(20, Math.max(0, Math.floor(parsed)));
+  };
+
+  return {
+    hits: num('hits'),
+    staminaHits: num('staminaHits'),
+    waterPickups: num('waterPickups'),
+    gelPickups: num('gelPickups'),
+    photoPosed: value.photoPosed === true,
+    portaEntered: value.portaEntered === true,
+  };
+}
+
+/**
+ * Turns the untrusted action list into engine input. Every field is clamped or
+ * whitelisted: a forged action can only ever replay to the same race the seed
+ * produces, never to a faster one.
+ */
+export function readActions(value: unknown): { ok: true; value: RunAction[] } | { ok: false; error: string } {
+  if (!Array.isArray(value)) {
+    return { ok: false, error: 'actions must be an array.' };
+  }
+  if (value.length === 0) {
+    return { ok: false, error: 'actions must not be empty.' };
+  }
+  if (value.length > MAX_REPLAY_ACTIONS) {
+    return { ok: false, error: `actions must contain at most ${MAX_REPLAY_ACTIONS} entries.` };
+  }
+
+  const actions: RunAction[] = [];
+
+  for (let index = 0; index < value.length; index += 1) {
+    const raw = value[index];
+    if (!isRecord(raw)) {
+      return { ok: false, error: `actions[${index}] must be an object.` };
+    }
+
+    const kind = raw.kind;
+    if (kind === 'segment') {
+      const effort = raw.effort;
+      if (typeof effort !== 'string' || !EFFORTS.includes(effort as (typeof EFFORTS)[number])) {
+        return { ok: false, error: `actions[${index}].effort must be zone2, steady, or send_it.` };
+      }
+
+      const level = effort as EffortLevel;
+
+      if (raw.performance === null || raw.performance === undefined) {
+        actions.push({ kind: 'segment', effort: level, performance: null });
+        continue;
+      }
+
+      if (!isRecord(raw.performance)) {
+        return { ok: false, error: `actions[${index}].performance must be an object or null.` };
+      }
+
+      actions.push({
+        kind: 'segment',
+        effort: level,
+        performance: readPerformance(raw.performance),
+      });
+      continue;
+    }
+
+    if (kind === 'choice') {
+      const choiceIndex = readNumber(raw.index);
+      if (choiceIndex === null || choiceIndex < 0) {
+        return { ok: false, error: `actions[${index}].index must be a non-negative integer.` };
+      }
+      actions.push({ kind: 'choice', index: Math.floor(choiceIndex) });
+      continue;
+    }
+
+    if (kind === 'revive' || kind === 'decline') {
+      actions.push({ kind });
+      continue;
+    }
+
+    return { ok: false, error: `actions[${index}].kind must be segment, choice, revive, or decline.` };
+  }
+
+  return { ok: true, value: actions };
+}
+
+/**
+ * The client sends a seed and what the player did, nothing else. The server
+ * re-runs the race with the shared engine and stores the result it derived.
+ */
 export function validateRunPayload(body: unknown): ValidationResult {
   if (!isRecord(body)) {
     return { ok: false, error: 'Request body must be a JSON object.' };
@@ -47,14 +146,6 @@ export function validateRunPayload(body: unknown): ValidationResult {
   const mode = body.mode;
   if (typeof mode !== 'string' || !MODES.includes(mode as RunMode)) {
     return { ok: false, error: 'mode must be "standard" or "daily".' };
-  }
-
-  const status = body.status;
-  if (typeof status !== 'string' || !STATUSES.includes(status as RunStatus)) {
-    return {
-      ok: false,
-      error: 'status must be BQ_QUALIFIED, FINISHED, or DNF.',
-    };
   }
 
   const seed = sanitizeText(body.seed, 64);
@@ -71,34 +162,38 @@ export function validateRunPayload(body: unknown): ValidationResult {
   if (!archetypeId) {
     return { ok: false, error: 'archetype_id is required.' };
   }
-
-  const shoe = sanitizeText(body.shoe, 60);
-  if (!shoe) {
-    return { ok: false, error: 'shoe is required.' };
+  if (!ARCHETYPES.some((archetype) => archetype.id === archetypeId)) {
+    return { ok: false, error: `archetype_id "${archetypeId}" is not a known archetype.` };
   }
 
-  const distance = readNumber(body.distance_miles ?? body.distanceMiles);
-  if (distance === null || distance < 0 || distance > MAX_DISTANCE + 0.001) {
-    return { ok: false, error: `distance_miles must be between 0 and ${MAX_DISTANCE}.` };
+  const targetRaw = readNumber(body.target_time_sec ?? body.targetTimeSec);
+  const targetTimeSec = targetRaw === null ? DEFAULT_TARGET_TIME_SEC : Math.round(targetRaw);
+  if (targetTimeSec < 3600 || targetTimeSec > 32400) {
+    return { ok: false, error: 'target_time_sec must be between 3600 and 32400.' };
   }
 
-  const finishTime = readNumber(body.finish_time_sec ?? body.finishTimeSec);
-  if (finishTime === null || finishTime < 0 || !Number.isFinite(finishTime)) {
-    return { ok: false, error: 'finish_time_sec must be a non-negative number.' };
+  const actions = readActions(body.actions);
+  if (!actions.ok) {
+    return { ok: false, error: actions.error };
   }
 
-  const roundedDistance = roundTo2(distance);
-  const roundedFinishTime = Math.round(finishTime);
-  if (roundedDistance >= MAX_DISTANCE && roundedFinishTime < MIN_MARATHON_TIME_SEC) {
-    return {
-      ok: false,
-      error: `A full marathon faster than ${MIN_MARATHON_TIME_SEC} seconds is not physically plausible.`,
-    };
+  const replay = replayRun({
+    seed,
+    archetypeId,
+    mode: mode as RunMode,
+    targetTimeSec,
+    actions: actions.value,
+  });
+
+  if (!replay.ok) {
+    return { ok: false, error: `Run could not be verified: ${replay.error}` };
   }
 
-  const hype = readNumber(body.hype);
-  const garminStatus = sanitizeText(body.garmin_status ?? body.garminStatus, GARMIN_MAX_LENGTH);
-  const epitaph = sanitizeText(body.epitaph, EPITAPH_MAX_LENGTH);
+  const garminStatus = GARMIN_STATUSES.includes(
+    replay.result.garminStatus as (typeof GARMIN_STATUSES)[number],
+  )
+    ? replay.result.garminStatus
+    : 'UNPRODUCTIVE';
 
   return {
     ok: true,
@@ -108,13 +203,13 @@ export function validateRunPayload(body: unknown): ValidationResult {
       dailyDate: mode === 'daily' ? getUtcDate() : null,
       nickname,
       archetypeId,
-      shoe,
-      status: status as RunStatus,
-      distanceMiles: roundedDistance,
-      finishTimeSec: roundedFinishTime,
-      hype: hype === null ? 0 : Math.round(hype),
-      garminStatus: garminStatus || 'UNPRODUCTIVE',
-      epitaph: epitaph || 'No thoughts. Just miles.',
+      shoe: sanitizeText(replay.result.shoe, 60) || 'Mystery Shoes',
+      status: replay.result.status,
+      distanceMiles: roundTo2(replay.result.distanceMiles),
+      finishTimeSec: Math.round(replay.result.finishTimeSec),
+      hype: Math.round(replay.result.hype),
+      garminStatus: sanitizeText(garminStatus, GARMIN_MAX_LENGTH) || 'UNPRODUCTIVE',
+      epitaph: sanitizeText(replay.result.epitaph, EPITAPH_MAX_LENGTH) || 'No thoughts. Just miles.',
     },
   };
 }

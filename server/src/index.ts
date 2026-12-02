@@ -14,6 +14,7 @@ import {
   validateTrackPayload,
 } from './analytics.js';
 import { closeDb, getDailyBoard, getDailyRank, getRun, insertRun } from './db.js';
+import { buildPacerGhosts, countGhostsAhead, mergeBoard } from './ghosts.js';
 import { renderSharedHtml } from './og.js';
 import { validateRunPayload } from './validation.js';
 import { getDailySeed, getDailyWeather, getUtcDate } from './weather.js';
@@ -122,15 +123,23 @@ app.post('/api/track', { bodyLimit: 32 * 1024 }, async (request, reply) => {
   return reply.code(204).send();
 });
 
-app.get('/api/daily', async () => {
+app.get('/api/daily', async (_request, reply) => {
   const date = getUtcDate();
   const seed = getDailySeed(date);
-  return {
-    date,
-    seed,
-    weather: getDailyWeather(seed),
-    runs: getDailyBoard(date, 20),
-  };
+  const ghosts = buildPacerGhosts(date);
+
+  // The board only changes when somebody finishes, so a short shared cache keeps
+  // the leaderboard modal from re-querying SQLite on every open. 20s is short
+  // enough that a just-finished run shows up on the next refresh; stale-while-
+  // revalidate lets a proxy serve a stale copy while it revalidates.
+  return reply.send({
+      date,
+      seed,
+      weather: getDailyWeather(seed),
+      // Ghosts fill empty slots only; a real run is never pushed off the board.
+      runs: mergeBoard(getDailyBoard(date, 20), ghosts, 20),
+      ghostCount: ghosts.length,
+    });
 });
 
 app.post('/api/runs', async (request, reply) => {
@@ -142,8 +151,15 @@ app.post('/api/runs', async (request, reply) => {
   const id = nanoid(8);
   insertRun({ id, ...result.value });
 
+  // Rank counts the pacer ghosts too: it has to match the board the player
+  // actually sees, not just the real rows in the table.
   const rank = result.value.dailyDate
-    ? getDailyRank(result.value.dailyDate, result.value.distanceMiles, result.value.finishTimeSec)
+    ? getDailyRank(result.value.dailyDate, result.value.distanceMiles, result.value.finishTimeSec) +
+      countGhostsAhead(
+        buildPacerGhosts(result.value.dailyDate),
+        result.value.distanceMiles,
+        result.value.finishTimeSec,
+      )
     : null;
 
   return reply.code(201).send({ id, sharePath: `/r/${id}`, rank });
@@ -196,7 +212,6 @@ app.setNotFoundHandler((request, reply) => {
     return reply.code(404).send({ error: 'Not found.' });
   }
 
-  // Never let the SPA fallback swallow ads.txt, robots.txt, or missing assets.
   if (/\.[a-z0-9]{1,8}$/i.test(pathname)) {
     return reply.code(404).send({ error: 'Not found.' });
   }

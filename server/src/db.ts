@@ -140,6 +140,59 @@ export function getDailyRank(date: string, distanceMiles: number, finishTimeSec:
   return (row?.better ?? 0) + 1;
 }
 
+/**
+ * Removes rows by id (or by nickname when the id is unknown) and reports what
+ * was actually deleted. Used by `npm run db:purge` to clean up operator test
+ * rows that currently sit on the public daily board.
+ */
+export function purgeRuns(filter: { ids?: readonly string[]; nicknames?: readonly string[] }): {
+  deleted: string[];
+  total: number;
+} {
+  const ids = filter.ids ?? [];
+  const nicknames = filter.nicknames ?? [];
+  const targets = new Map<string, string>();
+
+  for (const id of ids) {
+    const row = selectByIdStatement.get(id) as RunRow | undefined;
+    if (row) targets.set(row.id, row.nickname);
+  }
+
+  if (nicknames.length > 0) {
+    const placeholders = nicknames.map(() => '?').join(', ');
+    const rows = database
+      .prepare(`SELECT id, nickname FROM runs WHERE nickname IN (${placeholders})`)
+      .all(...nicknames) as Array<{ id: string; nickname: string }>;
+    for (const row of rows) targets.set(row.id, row.nickname);
+  }
+
+  const deleteStatement = database.prepare('DELETE FROM runs WHERE id = ?');
+  let deleted = 0;
+  const removed: string[] = [];
+
+  const run = database.transaction(() => {
+    for (const id of targets.keys()) {
+      deleted += deleteStatement.run(id).changes;
+      removed.push(id);
+    }
+  });
+  run();
+
+  return { deleted: removed, total: deleted };
+}
+
+export function listRunHandles(): Array<{ id: string; nickname: string }> {
+  return database.prepare('SELECT id, nickname FROM runs').all() as Array<{
+    id: string;
+    nickname: string;
+  }>;
+}
+
+export function countRuns(): number {
+  const row = database.prepare('SELECT COUNT(*) AS c FROM runs').get() as { c: number };
+  return row.c;
+}
+
 export function closeDb(): void {
   database.close();
 }

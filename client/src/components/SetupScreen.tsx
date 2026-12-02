@@ -283,7 +283,11 @@ export function SetupScreen({
                     {topRun ? (
                       <span className="min-w-0 truncate font-mono text-xs font-bold text-ink">
                         {topRun.nickname} · {formatTime(topRun.finishTimeSec)}
-
+                        {topRun.ghost && (
+                          <span className="ml-1.5 border border-slate-200 bg-white px-1 py-0.5 text-[8px] uppercase tracking-wide text-slate-400">
+                            ghost
+                          </span>
+                        )}
                       </span>
                     ) : (
                       <span className="font-mono text-[10px] uppercase tracking-wide text-slate-400">

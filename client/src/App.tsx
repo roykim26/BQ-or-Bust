@@ -239,18 +239,16 @@ export default function App() {
         renderer: rendererModeRef.current,
       });
 
+      // The server re-runs the race from the seed and these actions; it derives
+      // status, distance and finish time itself and rejects anything that
+      // does not reproduce.
       const result = await submitRun({
         seed: state.seed,
         mode: state.mode,
         nickname: raceNicknameRef.current || 'Anonymous Runner',
         archetypeId: state.archetype.id,
-        shoe: state.archetype.startingShoe,
-        status,
-        distanceMiles: state.currentMile,
-        finishTimeSec: state.elapsedTimeSec,
-        hype: state.hype,
-        garminStatus: state.garminStatus,
-        epitaph: state.epitaph,
+        targetTimeSec: state.targetTimeSec,
+        actions: sessionRef.current?.actions ?? [],
       });
 
       if (result) {

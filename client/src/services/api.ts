@@ -1,5 +1,5 @@
 import { createSeededRng } from '../engine/rng';
-import type { GameMode, GarminStatus, RunStatus } from '../types/game';
+import type { GameMode, GarminStatus, RunAction, RunStatus } from '../types/game';
 
 const API_BASE = (import.meta.env.VITE_API_BASE ?? '').replace(/\/$/, '');
 const REQUEST_TIMEOUT_MS = 2500;
@@ -26,6 +26,8 @@ export interface DailyRun {
   garminStatus: GarminStatus;
   archetypeId: string;
   createdAt?: string;
+  /** True for the seeded "pacer ghosts" that keep a cold-start board from being empty. */
+  ghost?: boolean;
 }
 
 export interface DailyInfo {
@@ -36,18 +38,17 @@ export interface DailyInfo {
   offline: boolean;
 }
 
+/**
+ * What the client is allowed to state about a run. Result fields are absent on
+ * purpose: the server replays the actions and derives them itself.
+ */
 export interface SubmitRunInput {
   seed: string;
   mode: GameMode;
   nickname: string;
   archetypeId: string;
-  shoe: string;
-  status: DailyRunStatus;
-  distanceMiles: number;
-  finishTimeSec: number;
-  hype: number;
-  garminStatus: GarminStatus;
-  epitaph: string;
+  targetTimeSec: number;
+  actions: readonly RunAction[];
 }
 
 export interface SubmittedRun {
@@ -117,6 +118,7 @@ function mapRun(raw: Record<string, unknown>): DailyRun {
         : typeof raw.created_at === 'string'
           ? raw.created_at
           : undefined,
+    ghost: raw.ghost === true,
   };
 }
 
@@ -177,13 +179,8 @@ export async function submitRun(input: SubmitRunInput): Promise<SubmittedRun | n
         daily_date: dailyDate,
         nickname: input.nickname.slice(0, 20),
         archetype_id: input.archetypeId,
-        shoe: input.shoe,
-        status: input.status,
-        distance_miles: Number(input.distanceMiles.toFixed(2)),
-        finish_time_sec: Math.round(input.finishTimeSec),
-        hype: Math.round(input.hype),
-        garmin_status: input.garminStatus,
-        epitaph: input.epitaph,
+        target_time_sec: Math.round(input.targetTimeSec),
+        actions: input.actions,
       }),
     });
 

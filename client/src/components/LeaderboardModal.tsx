@@ -196,6 +196,11 @@ export function LeaderboardModal({ open, onClose, highlightRunId }: LeaderboardM
                         >
                           {STATUS_LABEL[run.status]}
                         </span>
+                        {run.ghost && (
+                          <span className="shrink-0 border border-slate-200 bg-white px-1.5 py-0.5 font-mono text-[8px] font-bold uppercase tracking-wide text-slate-400">
+                            Ghost
+                          </span>
+                        )}
                       </div>
                       <p className="mt-0.5 truncate font-mono text-[9px] uppercase tracking-wide text-slate-400">
                         {run.status === 'DNF' ? 'DNF' : `${run.distanceMiles.toFixed(1)} mi`} ·{' '}
@@ -221,6 +226,9 @@ export function LeaderboardModal({ open, onClose, highlightRunId }: LeaderboardM
         <div className="shrink-0 border-t border-slate-200 bg-white px-4 py-3">
           <p className="text-center font-mono text-[9px] uppercase leading-relaxed tracking-[0.12em] text-slate-400">
             Ranked by distance desc, then time asc // resets 00:00 UTC
+          </p>
+          <p className="mt-1 text-center font-mono text-[9px] uppercase leading-relaxed tracking-[0.12em] text-slate-400">
+            <span className="font-bold text-slate-500">Ghost</span> = pacer ghost, not a real runner
           </p>
         </div>
       </div>
