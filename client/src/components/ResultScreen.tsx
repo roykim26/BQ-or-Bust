@@ -109,6 +109,9 @@ export function ResultScreen({
 
   const isBq = state.status === 'BQ_QUALIFIED';
   const isDnf = state.status === 'DNF';
+  const beatTarget = state.beatTarget === true;
+  /** Solid header for any outcome that reads as a win (BQ, goal met, or a DNF). */
+  const isHighlight = isBq || beatTarget || isDnf;
   const shareStatus = isBq ? 'BQ_QUALIFIED' : isDnf ? 'DNF' : 'FINISHED';
   const avgPaceSec =
     getAveragePaceSec(state.elapsedTimeSec, state.currentMile) ?? state.archetype.basePaceSec;
@@ -117,13 +120,17 @@ export function ResultScreen({
     ? 'BQ QUALIFIED!'
     : isDnf
       ? `DNF AT MILE ${formatMile(state.currentMile)}`
-      : 'MARATHON FINISHED';
+      : beatTarget
+        ? 'GOAL MET!'
+        : 'MARATHON FINISHED';
 
   const subline = isBq
     ? `You beat ${formatTime(state.targetTimeSec)} by ${shortDuration(state.targetTimeSec - state.elapsedTimeSec)}. Garmin remains unmoved.`
     : isDnf
       ? `You made it ${formatMile(state.currentMile)} miles before the wheels came off.`
-      : `You missed ${formatTime(state.targetTimeSec)} by ${shortDuration(state.elapsedTimeSec - state.targetTimeSec)}. The marathon remains undefeated.`;
+      : beatTarget
+        ? `You beat ${formatTime(state.targetTimeSec)} by ${shortDuration(state.targetTimeSec - state.elapsedTimeSec)}. Next: unlock the BQ brackets.`
+        : `You missed ${formatTime(state.targetTimeSec)} by ${shortDuration(state.elapsedTimeSec - state.targetTimeSec)}. The marathon remains undefeated.`;
 
   const challengeLink = useMemo(() => {
     const url = new URL(window.location.href);
@@ -212,20 +219,20 @@ export function ResultScreen({
     <div className="flex min-h-screen flex-col">
       <header
         className={`relative overflow-hidden border-b-2 border-ink px-5 pb-6 pt-7 ${
-          isBq ? 'bg-strava text-white' : isDnf ? 'bg-ink text-white' : 'bg-white text-ink'
+          isBq || beatTarget ? 'bg-strava text-white' : isDnf ? 'bg-ink text-white' : 'bg-white text-ink'
         }`}
       >
         <div className="caution-stripes absolute inset-x-0 top-0 h-1.5" />
         <div
           className={`absolute -right-16 top-8 h-48 w-48 rotate-12 ${
-            isBq || isDnf ? 'bg-white/10' : 'bg-strava/10'
+            isHighlight ? 'bg-white/10' : 'bg-strava/10'
           }`}
         />
 
         <div className="relative">
           <div
             className={`flex items-center gap-2 font-mono text-[9px] font-bold uppercase tracking-[0.18em] ${
-              isBq || isDnf ? 'text-white/75' : 'text-orange-700'
+              isHighlight ? 'text-white/75' : 'text-orange-700'
             }`}
           >
             {isDnf ? <XCircle className="h-3.5 w-3.5" /> : <Flag className="h-3.5 w-3.5" />}
@@ -236,14 +243,14 @@ export function ResultScreen({
             {headline}
           </h1>
 
-          <p className={`mt-3 max-w-sm text-sm leading-relaxed ${isBq || isDnf ? 'text-white/80' : 'text-slate-500'}`}>
+          <p className={`mt-3 max-w-sm text-sm leading-relaxed ${isHighlight ? 'text-white/80' : 'text-slate-500'}`}>
             {subline}
           </p>
 
           <div className="mt-4 flex flex-wrap items-center gap-2">
             <span
               className={`inline-flex items-center gap-1.5 border px-2.5 py-1 font-mono text-[9px] font-bold uppercase tracking-[0.14em] ${
-                isBq || isDnf
+                isHighlight
                   ? 'border-white/30 bg-white/10 text-white'
                   : 'border-slate-300 bg-slate-50 text-slate-600'
               }`}
@@ -253,7 +260,7 @@ export function ResultScreen({
             {submitted && (
               <span
                 className={`inline-flex items-center gap-1.5 border px-2.5 py-1 font-mono text-[9px] font-bold uppercase tracking-[0.14em] ${
-                  isBq || isDnf
+                  isHighlight
                     ? 'border-white/30 bg-white/10 text-white'
                     : 'border-slate-300 bg-slate-50 text-slate-600'
                 }`}

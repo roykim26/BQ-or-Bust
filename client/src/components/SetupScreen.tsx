@@ -16,6 +16,7 @@ import {
 import { ARCHETYPES } from '../data/archetypes';
 import type { RendererMode } from '../game/types';
 import { getDailySeed, type DailyInfo } from '../services/api';
+import { readProgress } from '../services/progress';
 import type { GameMode, SharedRun } from '../types/game';
 import { formatMile, formatPace, formatTime } from '../utils/formatters';
 import { AdSlot } from './AdSlot';
@@ -34,14 +35,24 @@ export interface GoalOption {
   label: string;
   targetTimeSec: number;
   blurb: string;
+  /** Needs a first completed marathon before it can be picked. */
+  locked?: boolean;
 }
 
+/**
+ * Order matters: the first entry is the default for a brand-new player.
+ * Finishing is the default goal — the BQ brackets unlock after one finish, so a
+ * first run is a race you can actually survive rather than a scripted DNF.
+ */
 export const GOAL_OPTIONS: GoalOption[] = [
-  { id: 'bq300', label: 'Sub-3:00 BQ', targetTimeSec: 10800, blurb: 'Open bracket' },
-  { id: 'bq330', label: 'Sub-3:30', targetTimeSec: 12600, blurb: 'Masters bracket' },
-  { id: 'bq400', label: 'Sub-4:00', targetTimeSec: 14400, blurb: 'Legends bracket' },
   { id: 'cutoff', label: 'Just Beat Cutoff', targetTimeSec: 16200, blurb: '4:30 and a pulse' },
+  { id: 'bq400', label: 'Sub-4:00', targetTimeSec: 14400, blurb: 'Legends bracket', locked: true },
+  { id: 'bq330', label: 'Sub-3:30', targetTimeSec: 12600, blurb: 'Masters bracket', locked: true },
+  { id: 'bq300', label: 'Sub-3:00 BQ', targetTimeSec: 10800, blurb: 'Open bracket', locked: true },
 ];
+
+/** First-run default. Exported so App and tests agree on it. */
+export const DEFAULT_GOAL_ID = GOAL_OPTIONS[0].id;
 
 const RUNNER_NAMES = [
   'SlowJogger99',
@@ -86,20 +97,28 @@ function FieldLabel({
   index,
   label,
   hint,
+  as: Heading = 'h2',
 }: {
   index: number;
   label: string;
   hint?: string;
+  /**
+   * These labels are the page's section headings, so they render as real
+   * headings by default. The audit (P2-7) found the homepage jumping straight
+   * from the h1 to four h3 archetype names with no h2 in between, which breaks
+   * the outline screen readers and article extractors build.
+   */
+  as?: 'h2' | 'h3';
 }) {
   return (
-    <div className="flex items-baseline justify-between gap-3">
+    <Heading className="flex items-baseline justify-between gap-3">
       <span className="font-mono text-[10px] font-bold uppercase tracking-[0.2em] text-orange-700">
         0{index} // {label}
       </span>
       {hint && (
         <span className="font-mono text-[9px] uppercase tracking-[0.12em] text-slate-400">{hint}</span>
       )}
-    </div>
+    </Heading>
   );
 }
 
@@ -131,6 +150,7 @@ export function SetupScreen({
   const dailySeed = daily?.seed ?? getDailySeed();
   const displayedSeed = config.mode === 'daily' ? dailySeed : config.seed;
   const selectedGoal = GOAL_OPTIONS.find((goal) => goal.id === config.goalId) ?? GOAL_OPTIONS[0];
+  const goalsUnlocked = readProgress().finishedOnce;
   const topRun = daily?.runs[0];
   const isChallengeSeed =
     Boolean(challengeSeed) && config.mode === 'standard' && config.seed === challengeSeed;
@@ -213,7 +233,7 @@ export function SetupScreen({
                 type="button"
                 aria-pressed={config.mode === mode}
                 onClick={() => onChange({ mode })}
-                className={`px-3 py-2.5 font-mono text-[11px] font-bold uppercase tracking-[0.16em] transition-colors ${
+                className={`min-h-11 px-3 py-2.5 font-mono text-[11px] font-bold uppercase tracking-[0.16em] transition-colors ${
                   config.mode === mode
                     ? 'bg-ink text-white'
                     : 'text-slate-500 hover:bg-slate-100 hover:text-ink'
@@ -263,6 +283,7 @@ export function SetupScreen({
                     {topRun ? (
                       <span className="min-w-0 truncate font-mono text-xs font-bold text-ink">
                         {topRun.nickname} · {formatTime(topRun.finishTimeSec)}
+
                       </span>
                     ) : (
                       <span className="font-mono text-[10px] uppercase tracking-wide text-slate-400">
@@ -323,29 +344,49 @@ export function SetupScreen({
           <div className="mt-2 grid grid-cols-2 gap-2">
             {GOAL_OPTIONS.map((goal) => {
               const selected = config.goalId === goal.id;
+              const locked = Boolean(goal.locked) && !goalsUnlocked;
               return (
                 <button
                   key={goal.id}
                   type="button"
                   aria-pressed={selected}
-                  onClick={() => onChange({ goalId: goal.id })}
+                  aria-disabled={locked}
+                  disabled={locked}
+                  onClick={() => {
+                    if (locked) return;
+                    onChange({ goalId: goal.id });
+                  }}
                   className={`border-2 p-3 text-left transition-colors ${
-                    selected
-                      ? 'border-strava bg-orange-50'
-                      : 'border-slate-200 bg-white hover:border-slate-400'
+                    locked
+                      ? 'cursor-not-allowed border-slate-200 bg-slate-50 text-slate-400'
+                      : selected
+                        ? 'border-strava bg-orange-50'
+                        : 'border-slate-200 bg-white hover:border-slate-400'
                   }`}
                 >
                   <span className="flex items-start justify-between gap-2">
-                    <Target className={`h-4 w-4 ${selected ? 'text-strava' : 'text-slate-400'}`} />
+                    {locked ? (
+                      <LockKeyhole className="h-4 w-4 text-slate-300" aria-hidden="true" />
+                    ) : (
+                      <Target className={`h-4 w-4 ${selected ? 'text-strava' : 'text-slate-400'}`} />
+                    )}
                     {selected && <Check className="h-4 w-4 text-strava" />}
                   </span>
-                  <span className="mt-2 block text-sm font-black leading-tight text-ink">
+                  <span
+                    className={`mt-2 block text-sm font-black leading-tight ${
+                      locked ? 'text-slate-400' : 'text-ink'
+                    }`}
+                  >
                     {goal.label}
                   </span>
                   <span className="mt-0.5 block font-mono text-[9px] uppercase tracking-wide text-slate-400">
-                    {goal.blurb}
+                    {locked ? 'Finish first to unlock' : goal.blurb}
                   </span>
-                  <span className="mt-1 block font-mono text-[11px] font-bold text-orange-700">
+                  <span
+                    className={`mt-1 block font-mono text-[11px] font-bold ${
+                      locked ? 'text-slate-300' : 'text-orange-700'
+                    }`}
+                  >
                     {formatTime(goal.targetTimeSec)}
                   </span>
                 </button>
@@ -353,7 +394,9 @@ export function SetupScreen({
             })}
           </div>
           <p className="mt-2 font-mono text-[9px] leading-relaxed text-slate-400">
-            Satirical brackets. Real BQ standards vary by age, gender, and year.
+            {goalsUnlocked
+              ? 'Brackets unlocked. Satirical standards — real BQ times vary by age and year.'
+              : 'Survive one marathon to unlock the BQ brackets. Start with finishing.'}
           </p>
         </section>
 
@@ -498,7 +541,10 @@ export function SetupScreen({
             <button
               type="button"
               onClick={() => onNavigate('/terms')}
-              className="underline decoration-slate-300 underline-offset-2 hover:text-ink"
+              // Inline link stays inline; the ::after pseudo-element grows the
+              // tap area to 44px tall without shifting the surrounding text
+              // (audit P2-8: it measured 27×16).
+              className="relative underline decoration-slate-300 underline-offset-2 after:absolute after:-inset-y-3.5 after:inset-x-0 hover:text-ink"
             >
               terms
             </button>{' '}
@@ -506,7 +552,7 @@ export function SetupScreen({
             <button
               type="button"
               onClick={() => onNavigate('/privacy')}
-              className="underline decoration-slate-300 underline-offset-2 hover:text-ink"
+              className="relative underline decoration-slate-300 underline-offset-2 after:absolute after:-inset-y-3.5 after:inset-x-0 hover:text-ink"
             >
               privacy policy
             </button>

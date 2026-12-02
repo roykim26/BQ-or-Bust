@@ -5,6 +5,7 @@ import { LeaderboardModal } from './components/LeaderboardModal';
 import { RaceScreen } from './components/RaceScreen';
 import { ResultScreen } from './components/ResultScreen';
 import {
+  DEFAULT_GOAL_ID,
   GOAL_OPTIONS,
   SetupScreen,
   randomNickname,
@@ -38,6 +39,7 @@ import {
   type SubmittedRun,
 } from './services/api';
 import type { EffortLevel, GameState, SharedRun } from './types/game';
+import { markFinishedOnce, readProgress } from './services/progress';
 import { applyRouteMeta, resolveRouteMeta } from './utils/seo';
 
 type Screen = 'setup' | 'race' | 'result';
@@ -68,7 +70,7 @@ function createInitialConfig(): SetupConfig {
   return {
     mode: 'standard',
     nickname: readStoredNickname() || randomNickname(),
-    goalId: GOAL_OPTIONS[0].id,
+    goalId: DEFAULT_GOAL_ID,
     archetypeId: ARCHETYPES[1].id,
     seed: readInitialSeed(),
   };
@@ -221,6 +223,9 @@ export default function App() {
       const status =
         state.status === 'BQ_QUALIFIED' || state.status === 'DNF' ? state.status : 'FINISHED';
 
+      // Finishing once (BQ or not) unlocks the BQ brackets on the setup screen.
+      if (status !== 'DNF') markFinishedOnce();
+
       track('run_finish', {
         status,
         mode: state.mode,
@@ -282,6 +287,10 @@ export default function App() {
     const nickname = config.nickname.trim().slice(0, 20) || randomNickname();
     const archetype = ARCHETYPES.find((item) => item.id === config.archetypeId) ?? ARCHETYPES[0];
     const goal = GOAL_OPTIONS.find((item) => item.id === config.goalId) ?? GOAL_OPTIONS[0];
+    // A locked bracket can only be reached if the goal id was forced (hand-edited
+    // storage, a stale tab). Fall back to the finishing target rather than
+    // dropping a first-time player into a race they cannot survive.
+    const resolvedGoal = goal.locked && !readProgress().finishedOnce ? GOAL_OPTIONS[0] : goal;
     const seed =
       config.mode === 'daily'
         ? daily?.seed ?? getFallbackDaily().seed
@@ -295,7 +304,7 @@ export default function App() {
       seed,
       archetype,
       mode: config.mode,
-      targetTimeSec: goal.targetTimeSec,
+      targetTimeSec: resolvedGoal.targetTimeSec,
     });
 
     sessionRef.current = session;
@@ -307,7 +316,7 @@ export default function App() {
     track('race_start', {
       mode: config.mode,
       archetype_id: archetype.id,
-      goal_sec: goal.targetTimeSec,
+      goal_sec: resolvedGoal.targetTimeSec,
       renderer: rendererModeRef.current,
     });
 
