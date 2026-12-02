@@ -2,7 +2,7 @@
   "name": "bq-or-bust",
   "version": "0.1.0",
   "private": true,
-  "description": "BQ or Bust 鈥?a marathon survival and chaos simulator for runners with questionable decision-making.",
+  "description": "BQ or Bust — a marathon survival and chaos simulator for runners with questionable decision-making.",
   "workspaces": [
     "shared",
     "client",
