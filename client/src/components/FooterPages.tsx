@@ -241,14 +241,14 @@ function SectionBlock({ section }: { section: ContentSection }) {
           </ul>
         )}
         {section.links && (
-          <div className="flex flex-wrap gap-x-4 gap-y-1 pt-1 font-mono text-[11px] font-semibold uppercase tracking-wide">
+          <div className="flex flex-col gap-y-1 pt-1 font-mono text-[11px] font-semibold uppercase tracking-wide sm:flex-row sm:flex-wrap sm:gap-x-4">
             {section.links.map((link) => (
               <a
                 key={link.href}
                 href={link.href}
                 target="_blank"
                 rel="noreferrer"
-                className="text-orange-700 underline decoration-2 underline-offset-4 hover:text-strava"
+                className="inline-flex min-h-11 items-center text-orange-700 underline decoration-2 underline-offset-4 hover:text-strava"
               >
                 {link.label}
               </a>
@@ -386,7 +386,7 @@ export function SiteFooter({
 
   return (
     <footer className="mt-auto border-t border-slate-200 bg-white px-5 py-6">
-      <nav aria-label="Site information" className="flex flex-wrap gap-x-5 gap-y-2">
+      <nav aria-label="Site information" className="flex flex-wrap gap-x-5 gap-y-1">
         {links.map((link) => (
           <a
             key={link.href}
@@ -396,7 +396,9 @@ export function SiteFooter({
               event.preventDefault();
               onNavigate(link.href);
             }}
-            className={`font-mono text-[10px] font-semibold uppercase tracking-[0.16em] transition-colors hover:text-strava ${
+            // inline-flex + min-h-11 gives the 10px label a 44px touch target
+            // without changing the visual rhythm (audit P2-8).
+            className={`inline-flex min-h-11 items-center font-mono text-[10px] font-semibold uppercase tracking-[0.16em] transition-colors hover:text-strava ${
               activePage === link.page ? 'text-strava' : 'text-slate-500'
             }`}
           >
@@ -433,7 +435,7 @@ export function FooterPage({
           <button
             type="button"
             onClick={() => onNavigate('/')}
-            className="inline-flex items-center gap-2 font-mono text-[10px] font-bold uppercase tracking-[0.18em] text-orange-700 hover:text-strava"
+            className="inline-flex min-h-11 items-center gap-2 font-mono text-[10px] font-bold uppercase tracking-[0.18em] text-orange-700 hover:text-strava"
           >
             <ArrowLeft className="h-3.5 w-3.5" />
             Back to the race
