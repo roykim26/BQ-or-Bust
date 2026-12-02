@@ -207,6 +207,61 @@ sudo systemctl reload nginx
 
 ---
 
+## 4.1 Security headers: exactly one owner
+
+The 2026-12-02 audit found four security headers arriving **twice** in production
+(`x-content-type-options`, `x-frame-options`, `referrer-policy`,
+`permissions-policy`) — the proxy adds its own copy on top of the upstream's.
+Browsers do not merge a doubled `X-Frame-Options`; they drop the header entirely,
+so a doubled header is weaker than a single one.
+
+Rule: **the proxy owns these headers.** Nothing upstream (the Node process, the
+container, a second proxy in another Compose project) may set them.
+
+Current production responds with `via: 1.1 Caddy`, so the live proxy is Caddy —
+not the Nginx block above. Pick the one matching your box:
+
+```caddyfile
+# Caddyfile — the only place these headers are set
+game.waystoneai.online {
+	encode gzip
+
+	header {
+		Strict-Transport-Security "max-age=31536000"
+		X-Content-Type-Options    "nosniff"
+		X-Frame-Options           "DENY"
+		Referrer-Policy           "strict-origin-when-cross-origin"
+		Permissions-Policy        "camera=(), microphone=(), geolocation=()"
+		Content-Security-Policy   "default-src 'self'; object-src 'none'; style-src 'self' 'unsafe-inline'; font-src 'self'; img-src 'self' data:; script-src 'self' 'unsafe-inline'; connect-src 'self'; frame-ancestors 'none'; base-uri 'self'; form-action 'self' https:"
+		-Server
+	}
+
+	reverse_proxy 127.0.0.1:3000
+}
+```
+
+Notes that matter:
+
+- `-Server` removes Caddy's own `Server` banner. Do not add `Server` anywhere else either.
+- If a second Caddy/Nginx/Cloudflare Transform Rule also injects any of the six
+  headers above, delete that copy — Cloudflare Transform Rules are the usual
+  hidden second writer.
+- `style-src 'unsafe-inline'` is required by the SPA's inline critical CSS;
+  `script-src 'unsafe-inline'` is required by the shared-run bootstrap
+  (`window.__SHARED_RUN__`). Both are intentional and were the reason
+  self-hosted fonts (R-01) had to exist: `font-src 'self'` blocks Google Fonts.
+
+Verify from anywhere:
+
+```bash
+node scripts/check-headers.mjs https://game.waystoneai.online
+```
+
+It reports each of the six headers as missing, doubled, or OK, and exits non-zero
+when anything is wrong — so it can gate a deploy or run on a schedule.
+
+---
+
 ## 5. Cloudflare Cache Rules
 
 Cloudflare dashboard → **Caching → Cache Rules → Create rule**.
