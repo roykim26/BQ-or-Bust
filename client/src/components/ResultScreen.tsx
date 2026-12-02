@@ -14,6 +14,7 @@ import type { GameState, RaceLogEntry } from '../types/game';
 import type { SubmittedRun } from '../services/api';
 import { track } from '../services/analytics';
 import { formatMile, formatPace, formatTime, getAveragePaceSec } from '../utils/formatters';
+import { ensureFontsReady } from '../utils/fonts';
 import {
   downloadShareCard,
   generateShareCard,
@@ -163,6 +164,9 @@ export function ResultScreen({
       } catch {
         // Font loading is best-effort; fall back to system fonts.
       }
+      // Canvas does not re-render on font swap, so make sure Archivo / IBM Plex
+      // Mono are actually usable before drawing the card.
+      await ensureFontsReady();
 
       const photo = finishPhotoUrl ? await loadImage(finishPhotoUrl) : null;
       if (cancelled) return;
