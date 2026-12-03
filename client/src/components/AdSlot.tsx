@@ -1,5 +1,5 @@
 import { useEffect } from 'react';
-import { getAdMode, getAdsenseClientId, getAdsenseSlot } from '../services/adService';
+import { getAdMode, getAdsenseClientId, getAdsenseSlot, isAdSlotConfigured } from '../services/adService';
 
 interface AdSlotProps {
   position: 'top' | 'bottom';
@@ -18,7 +18,7 @@ export function AdSlot({ position }: AdSlotProps) {
   const mode = getAdMode();
   const client = getAdsenseClientId();
   const slot = getAdsenseSlot(position);
-  const configured = mode === 'adsense' && Boolean(client) && Boolean(slot);
+  const configured = isAdSlotConfigured(mode, client, slot);
   const minHeight = position === 'top' ? 'min-h-[90px]' : 'min-h-[50px]';
 
   useEffect(() => {

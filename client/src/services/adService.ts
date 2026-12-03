@@ -36,6 +36,23 @@ export function getAdsenseSlot(position: 'top' | 'bottom'): string {
   )?.trim() ?? '';
 }
 
+/**
+ * Whether a slot should reserve space on screen.
+ *
+ * Kept as a pure function of its three inputs so the "no ads configured means
+ * no space at all" rule can be unit-tested without a DOM: a half-configured
+ * deploy (mode=adsense but no client id, or a client id but no slot) must
+ * behave exactly like an unconfigured one. Anything else leaves a blank
+ * rectangle in the first screen, which is what the audit found.
+ */
+export function isAdSlotConfigured(
+  mode: AdMode,
+  clientId: string,
+  slotId: string,
+): boolean {
+  return mode === 'adsense' && clientId.trim().length > 0 && slotId.trim().length > 0;
+}
+
 // H5 Games Ads (rewarded/interstitial) is separate from regular AdSense site approval.
 // When it is unavailable the game must be explicit about whether the reward is still granted.
 export function isAdBreakAvailable(): boolean {
