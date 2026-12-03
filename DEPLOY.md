@@ -170,11 +170,17 @@ server {
     ssl_session_cache   shared:SSL:10m;
     ssl_session_timeout 10m;
 
+    # The six security headers go here. See § 4.1 for the exact block — they are
+    # kept in one place so the two proxy examples cannot drift apart.
+
     # Let Cloudflare cache hashed build output at the edge for a year.
+    # NOTE: any add_header inside a location drops the server-level set, so the
+    # six headers from § 4.1 must be repeated inside this block (or use
+    # `expires 1y;` here and leave the header set at server level).
     location /assets/ {
         proxy_pass http://127.0.0.1:3000;
         proxy_set_header Host $host;
-        add_header Cache-Control "public, max-age=31536000, immutable" always;
+        expires 1y;
     }
 
     location / {
@@ -231,14 +237,30 @@ game.waystoneai.online {
 		X-Content-Type-Options    "nosniff"
 		X-Frame-Options           "DENY"
 		Referrer-Policy           "strict-origin-when-cross-origin"
-		Permissions-Policy        "camera=(), microphone=(), geolocation=()"
-		Content-Security-Policy   "default-src 'self'; object-src 'none'; style-src 'self' 'unsafe-inline'; font-src 'self'; img-src 'self' data:; script-src 'self' 'unsafe-inline'; connect-src 'self'; frame-ancestors 'none'; base-uri 'self'; form-action 'self' https:"
+		Permissions-Policy        "camera=(), microphone=(), geolocation=(), payment=()"
+		Content-Security-Policy   "default-src 'self'; object-src 'none'; style-src 'self' 'unsafe-inline'; font-src 'self'; img-src 'self' data:; script-src 'self' 'unsafe-inline' https://static.cloudflareinsights.com; connect-src 'self' https://cloudflareinsights.com; frame-ancestors 'none'; base-uri 'self'; form-action 'self' https:"
 		-Server
 	}
 
 	reverse_proxy 127.0.0.1:3000
 }
 ```
+
+On Nginx instead (the § 4 block), the same six headers belong in the `server`
+block — note `always`, so they are sent on error responses too:
+
+```nginx
+add_header Strict-Transport-Security "max-age=31536000" always;
+add_header X-Content-Type-Options    "nosniff" always;
+add_header X-Frame-Options           "DENY" always;
+add_header Referrer-Policy           "strict-origin-when-cross-origin" always;
+add_header Permissions-Policy        "camera=(), microphone=(), geolocation=(), payment=()" always;
+add_header Content-Security-Policy   "default-src 'self'; object-src 'none'; style-src 'self' 'unsafe-inline'; font-src 'self'; img-src 'self' data:; script-src 'self' 'unsafe-inline' https://static.cloudflareinsights.com; connect-src 'self' https://cloudflareinsights.com; frame-ancestors 'none'; base-uri 'self'; form-action 'self' https:" always;
+```
+
+Caveat with Nginx: `add_header` in a `location` block **replaces** the inherited
+set rather than adding to it, so if you add any header inside `location /assets/`,
+repeat all six there or the asset responses lose them.
 
 Notes that matter:
 
@@ -250,6 +272,12 @@ Notes that matter:
   `script-src 'unsafe-inline'` is required by the shared-run bootstrap
   (`window.__SHARED_RUN__`). Both are intentional and were the reason
   self-hosted fonts (R-01) had to exist: `font-src 'self'` blocks Google Fonts.
+- `https://static.cloudflareinsights.com` in `script-src` and
+  `https://cloudflareinsights.com` in `connect-src` exist only for Cloudflare Web
+  Analytics. Without them the beacon Cloudflare injects at the edge is blocked by
+  CSP, the visitor sees a console error, and **the analytics dashboard stays
+  empty** — silently, because the beacon fails after the page has loaded. See
+  §4.2 before removing them.
 
 Verify from anywhere:
 
@@ -257,8 +285,96 @@ Verify from anywhere:
 node scripts/check-headers.mjs https://game.waystoneai.online
 ```
 
-It reports each of the six headers as missing, doubled, or OK, and exits non-zero
-when anything is wrong — so it can gate a deploy or run on a schedule.
+It reports each of the six headers as missing, doubled, or OK, and then checks that
+the Cloudflare beacon the edge injects is actually allowed by the CSP (see § 4.2).
+It exits non-zero when anything is wrong — so it can gate a deploy or run on a
+schedule.
+
+---
+
+## 4.2 Cloudflare Web Analytics and the CSP
+
+Cloudflare injects one `<script type="module" src="https://static.cloudflareinsights.com/beacon.min.js/...">`
+tag into HTML responses when Web Analytics is on for the zone. It is injected at
+the edge, so it is **not** in this repo and `curl` only sees it with an HTML
+Accept header:
+
+```bash
+curl -s -H 'accept: text/html' https://game.waystoneai.online/ | grep -o 'cloudflareinsights[^"]*' | head -2
+```
+
+If that prints nothing, the beacon is not injected — check the dashboard before
+touching CSP (Cloudflare → Analytics → Web Analytics: the hostname must be listed
+and enabled).
+
+If it prints the beacon but the browser console says
+`violates the following Content Security Policy directive: "script-src 'self' 'unsafe-inline'"`,
+the CSP is blocking it. Keep the analytics and keep the CSP strict: allow exactly
+the two origins the beacon needs, nothing broader.
+
+**Where the data goes.** For a proxied (orange-cloud) hostname the beacon posts to
+the same origin, `/cdn-cgi/rum`, which `connect-src 'self'` already allows.
+`https://cloudflareinsights.com` is only needed when the beacon posts
+cross-origin. It is kept in the directive as a safety net because a zone that is
+proxied today can be un-proxied tomorrow, and the failure mode is silent.
+
+**Do not** verify the endpoint with `curl`. A scripted POST to `/cdn-cgi/rum`
+comes back `404` with Cloudflare's own error page even on a healthy zone — the
+edge only answers the request the real beacon makes from a browser, which returns
+`204`. Measured 2026-12-03: the same URL gave `404` to `curl` and `204` to the
+actual beacon running with CSP bypassed. Treat a scripted `404` as "not
+measurable from here", never as "analytics is broken".
+
+**Do not** solve this with `script-src 'unsafe-eval'`, `default-src https:`, or by
+deleting the CSP. The header is the reason self-hosted fonts exist (R-01); widening
+it undoes the audit's P0-1 fix in reverse.
+
+**Alternative if you would rather not touch the CSP:** Cloudflare → Web Analytics →
+disable the automatic setup for this zone and inject analytics yourself (for
+example a first-party `/rum.js` served from `static`), so nothing cross-origin is
+needed. That is more work than the two allowlist entries above.
+
+After editing the Caddyfile:
+
+```bash
+caddy validate --config /path/to/Caddyfile && sudo systemctl reload caddy
+node scripts/check-headers.mjs https://game.waystoneai.online
+```
+
+Then open the site in a browser and confirm the console is clean.
+
+`check-headers.mjs` now checks both halves, so it is the one command you need:
+
+- it fetches the page with an HTML Accept header, finds the injected beacon and
+  verifies `script-src`/`connect-src` would let it run;
+- when a beacon is injected it also POSTs to `/cdn-cgi/rum`, but that probe is
+  informational only: a scripted `404` there is expected and does not fail the run.
+
+### Measured on 2026-12-03
+
+One problem was live — the CSP — and it was enough to zero out the dashboard:
+
+| Symptom | Value seen |
+| --- | --- |
+| beacon injected into HTML | yes (`beacon.min.js/vce70…`, token `2e2950d4…`) |
+| console | `violates … "script-src 'self' 'unsafe-inline'"` → **blocked** |
+| `POST /cdn-cgi/rum` from `curl` | `404` from `server: cloudflare` |
+| `POST /cdn-cgi/rum` from the **real beacon** (CSP bypassed via CDP) | **`204`** — the zone is healthy |
+| control: `/cdn-cgi/trace` | `200 text/plain` — the zone is proxied and `cdn-cgi` works in general |
+
+The `curl` 404 was a red herring: the RUM endpoint filters on the request a
+browser makes, so it answers scripted probes with its 404 page. The only real
+defect was the CSP, and fixing it (Caddy CSP as in § 4.1, then reload) is the
+whole fix. Re-run `node scripts/check-headers.mjs https://game.waystoneai.online`
+until the beacon line is ✓, then open the site and confirm the console is clean.
+
+If you would rather not manage Web Analytics at the edge, turn the automatic
+injection off and keep the current strict CSP untouched — nothing cross-origin
+is then required. That is a legitimate answer to "I just want to see traffic":
+Cloudflare's dashboard will not show it, but the origin already records its own
+first-party analytics in `data/analytics.db` (see § 10.2), which survives
+container rebuilds because it lives in the volume.
+
 
 ---
 
@@ -332,8 +448,29 @@ curl -s https://game.waystoneai.online/r/<id> | grep -E 'og:title|og:description
 ```
 
 Expected: a runner-specific `og:title`, an `og:description`, and a
-`window.__SHARED_RUN__` JSON payload. Visiting `/r/does-not-exist` must return the normal
-app shell, not an error.
+`window.__SHARED_RUN__` JSON payload.
+
+The submission above is intentionally **not** a run body the server accepts: since
+P0-3 the server replays `seed` + `actions` through the shared engine and ignores
+any status/distance/time you send. A body without `actions` must come back `400`:
+
+```bash
+curl -s -o /dev/null -w "%{http_code}\n" -X POST https://game.waystoneai.online/api/runs \
+  -H 'Content-Type: application/json' \
+  -d '{"seed":"deploy-check-01","mode":"standard","status":"BQ_QUALIFIED","distance_miles":26.2,"finish_time_sec":7200}'   # 400
+```
+
+To submit a real run, POST `{"seed": "...", "mode": "...", "nickname": "...", "actions": [...]}`
+with the action list the client records during a race.
+
+Unknown URLs must 404 instead of returning the app shell:
+
+```bash
+curl -s -o /dev/null -w "%{http_code}\n" https://game.waystoneai.online/nope          # 404
+curl -s -o /dev/null -w "%{http_code}\n" https://game.waystoneai.online/r/does-not-exist  # 404
+curl -s -o /dev/null -w "%{http_code}\n" https://game.waystoneai.online/api/nope      # 404 JSON
+curl -s -o /dev/null -w "%{http_code}\n" https://game.waystoneai.online/glossary      # 200
+```
 
 Also confirm static files are not swallowed by the SPA fallback:
 
@@ -389,6 +526,8 @@ ownership `1000:1000`, start the app.
 
 ## 10. Troubleshooting
 
+### 10.1 Symptoms
+
 | Symptom | Likely cause | Fix |
 | --- | --- | --- |
 | `502 Bad Gateway` from Nginx | container not running or crashed | `sudo docker compose logs --tail=200 app` |
@@ -396,3 +535,37 @@ ownership `1000:1000`, start the app.
 | `better-sqlite3` build failure during image build | missing toolchain in build stage | keep `python3 make g++` in the server build stage |
 | OG preview shows the default title | edge cached an old `/r/:id` response | purge that URL in Cloudflare, then re-check |
 | API works locally but not through Cloudflare | `/api/*` accidentally cached | add an exclusion in Cache Rules |
+| Cloudflare Web Analytics dashboard stays at zero | the CSP blocks the injected beacon | § 4.2 — allow `static.cloudflareinsights.com` in `script-src` |
+| `/ads.txt` returns 404 | `ADSENSE_PUBLISHER_ID` not set (intended) | § 7 — set it in `.env`, or leave ads off |
+| Leaderboard shows `GHOST` rows | pacer ghosts padding a thin board | expected; real runners sort by distance then time |
+
+### 10.2 First-party analytics (independent of Cloudflare)
+
+The origin records its own page views and funnel events, so you are not dependent
+on the Cloudflare dashboard (or on the CSP being right). Data lives in
+`data/analytics.db`, i.e. inside the volume, so it survives image rebuilds and
+container replacements. Retention defaults to 90 days (`ANALYTICS_RETENTION_DAYS`).
+
+Read it:
+
+```bash
+cd /opt/bq-or-bust
+sudo docker compose exec app node dist/analyticsReport.js --days 7
+```
+
+Sections: traffic overview, daily traffic, top pages, traffic sources, audience,
+funnel (landing → start → finish), run outcomes, engagement, top event choices.
+An empty database prints `analytics:report: no analytics database yet; it is
+created on the first tracked request.` — that means no visitor has loaded the
+page yet, not that tracking is broken.
+
+Verify tracking is live, then look at the report again:
+
+```bash
+curl -s -o /dev/null -w "%{http_code}\n" -X POST https://game.waystoneai.online/api/track \
+  -H 'content-type: application/json' -d '{}'   # 400: the route is up and rejects junk
+```
+
+Tracking is deliberately off for visitors who send `DNT`/`GPC`, and off globally
+when the client is built with `VITE_ANALYTICS_MODE=off`; `?notrack=1` opts a
+single visit out.
