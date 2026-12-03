@@ -1,4 +1,5 @@
 import { FOOTER_PAGE_KINDS, GLOSSARY_TERMS, PACE_TARGETS, glossarySlug } from '@bq-or-bust/engine';
+import { recentDailyDates } from './dailyPage.js';
 
 /**
  * `/sitemap.xml` and `/llms.txt`, generated from the same data the pages render.
@@ -21,6 +22,14 @@ interface UrlEntry {
 /** Bump when the copy on the static pages actually changes. */
 const CONTENT_UPDATED = '2026-12-03';
 
+/**
+ * How many daily pages the sitemap advertises. The archive is unbounded (one page
+ * per day since the epoch), but a sitemap that grows by one URL every day forever
+ * becomes a liability once the older days stop being worth crawling. Two weeks is
+ * enough for "this site has something new today" and stays small.
+ */
+const DAILY_SITEMAP_DAYS = 14;
+
 function entries(): UrlEntry[] {
   const fixed: UrlEntry[] = [
     { path: '/', changefreq: 'daily', priority: '1.0', lastmod: CONTENT_UPDATED },
@@ -37,7 +46,15 @@ function entries(): UrlEntry[] {
     lastmod: CONTENT_UPDATED,
   }));
 
-  return [...fixed, ...terms];
+  // Daily pages change daily by definition, so `lastmod` is the page's own date.
+  const daily: UrlEntry[] = recentDailyDates(DAILY_SITEMAP_DAYS).map((date) => ({
+    path: `/daily/${date}`,
+    changefreq: 'daily',
+    priority: date === recentDailyDates(1)[0] ? '0.8' : '0.5',
+    lastmod: date,
+  }));
+
+  return [...fixed, ...terms, ...daily];
 }
 
 export function renderSitemap(): string {
@@ -140,3 +157,5 @@ export function renderIndexNowKeyFile(key: string): string {
 export function sitemapPaths(): string[] {
   return entries().map((entry) => entry.path);
 }
+
+export const SITEMAP_DAILY_DAYS = DAILY_SITEMAP_DAYS;

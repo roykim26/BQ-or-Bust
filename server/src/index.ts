@@ -17,6 +17,7 @@ import { closeDb, getDailyBoard, getDailyRank, getRun, insertRun } from './db.js
 import { buildPacerGhosts, countGhostsAhead, mergeBoard } from './ghosts.js';
 import { renderSharedHtml } from './og.js';
 import { renderRunOgPng } from './ogImage.js';
+import { prerenderDailyPage, resolveDailyDate } from './dailyPage.js';
 import { prerenderInputFor, renderPrerenderedPage } from './prerender.js';
 import { registerSeoRoutes } from './seoRoutes.js';
 import { validateRunPayload } from './validation.js';
@@ -79,7 +80,10 @@ function sendShell(reply: FastifyReply, statusCode = 200) {
 function sendPage(reply: FastifyReply, request: FastifyRequest, pathname: string) {
   if (!indexTemplate) return sendShell(reply);
 
-  const input = prerenderInputFor(pathname);
+  // `/daily/<date>` needs the date window, which depends on today rather than on
+  // the route table; it resolves to null (→ 404) outside the window.
+  const dailyDate = resolveDailyDate(pathname);
+  const input = dailyDate ? prerenderDailyPage(dailyDate) : prerenderInputFor(pathname);
   if (!input) return sendNotFound(reply);
 
   const host = request.headers.host ?? 'localhost';
@@ -274,6 +278,11 @@ app.get<{ Params: { slug: string } }>('/glossary/:slug', async (request, reply) 
   sendPage(reply, request, `/glossary/${request.params.slug}`),
 );
 
+// One page per past day of the daily marathon, from the first day to today.
+app.get<{ Params: { date: string } }>('/daily/:date', async (request, reply) =>
+  sendPage(reply, request, `/daily/${request.params.date}`),
+);
+
 if (clientDist) {
   await app.register(fastifyStatic, {
     root: clientDist,
@@ -292,7 +301,8 @@ if (clientDist) {
  * which made /nope look like a valid page to crawlers and to link checkers.
  */
 function isRenderedPage(pathname: string): boolean {
-  return prerenderInputFor(pathname) !== null;
+  if (prerenderInputFor(pathname) !== null) return true;
+  return resolveDailyDate(pathname) !== null;
 }
 
 function renderNotFound(): string {

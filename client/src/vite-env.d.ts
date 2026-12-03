@@ -25,4 +25,6 @@ interface Window {
   adBreak?: (options: AdBreakOptions) => void;
   adsbygoogle?: unknown[];
   __SHARED_RUN__?: import('./types/game').SharedRun;
+  /** Set by the server for pages that have no React screen (see main.tsx). */
+  __PRERENDERED_STATIC__?: boolean;
 }

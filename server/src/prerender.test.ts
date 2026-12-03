@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { GLOSSARY_TERMS, glossarySlug } from '@bq-or-bust/engine';
-import { renderLlmsTxt, renderSitemap, sitemapPaths } from './seoFiles.js';
+import { renderLlmsTxt, renderSitemap, sitemapPaths, SITEMAP_DAILY_DAYS } from './seoFiles.js';
+import { recentDailyDates } from './dailyPage.js';
 import { prerenderInputFor, renderPrerenderedPage } from './prerender.js';
 
 /**
@@ -49,6 +50,21 @@ describe('prerenderInputFor', () => {
 
   it('returns null for an unknown glossary slug', () => {
     expect(prerenderInputFor('/glossary/not-a-term')).toBeNull();
+  });
+
+  it('links the home page to the daily archive', () => {
+    // A generated page nobody links to is a page nobody crawls.
+    const html = prerenderInputFor('/')?.bodyHtml ?? '';
+    const dailyLinks = [...html.matchAll(/href="\/daily\/(\d{4}-\d{2}-\d{2})"/g)].map((m) => m[1]);
+    expect(dailyLinks.length).toBeGreaterThan(0);
+    expect(dailyLinks).toContain(new Date().toISOString().slice(0, 10));
+  });
+
+  it('links the glossary index to every term', () => {
+    const html = prerenderInputFor('/glossary')?.bodyHtml ?? '';
+    for (const term of GLOSSARY_TERMS) {
+      expect(html).toContain(`href="/glossary/${glossarySlug(term.term)}"`);
+    }
   });
 
   it('gives every term its own canonical path', () => {
@@ -134,8 +150,18 @@ describe('renderPrerenderedPage', () => {
 });
 
 describe('renderSitemap', () => {
-  it('lists the five fixed pages plus every term', () => {
-    expect(sitemapPaths()).toHaveLength(5 + GLOSSARY_TERMS.length);
+  it('lists the five fixed pages, every term, and the recent daily pages', () => {
+    // The daily archive grows by one page per day, so the count is derived
+    // rather than fixed. `recentDailyDates` already caps at the epoch.
+    expect(sitemapPaths()).toHaveLength(
+      5 + GLOSSARY_TERMS.length + recentDailyDates(SITEMAP_DAILY_DAYS).length,
+    );
+  });
+
+  it('lists at most the advertised number of daily pages', () => {
+    const daily = sitemapPaths().filter((path) => path.startsWith('/daily/'));
+    expect(daily.length).toBeLessThanOrEqual(SITEMAP_DAILY_DAYS);
+    expect(daily.length).toBeGreaterThan(0);
   });
 
   it('has no duplicate URLs', () => {

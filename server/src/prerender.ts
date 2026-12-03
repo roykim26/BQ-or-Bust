@@ -12,6 +12,8 @@ import {
   type GlossaryTerm,
 } from '@bq-or-bust/engine';
 import { escapeHtml } from './og.js';
+import { formatDailyDate, recentDailyDates } from './dailyPage.js';
+import { getUtcDate } from './weather.js';
 
 /**
  * Server-side prerender for the five pages that have fixed content.
@@ -37,6 +39,12 @@ export interface PrerenderInput {
   bodyHtml: string;
   /** Structured data blocks, already serialised. */
   jsonLd?: string[];
+  /**
+   * True when the server's HTML is the whole page and the client has no
+   * equivalent screen. The app skips mounting React for these, because its
+   * only fallback would be the setup screen — which is the wrong page.
+   */
+  staticPage?: boolean;
 }
 
 const SITE_NAME = 'BQ or Bust';
@@ -252,9 +260,27 @@ function homeBodyHtml(): string {
               </div>
             </div>
           </section>
+          <section>
+            <h2 class="font-mono text-[10px] font-bold uppercase tracking-[0.2em] text-orange-700">04 // The daily log</h2>
+            <p class="mt-2 text-sm leading-relaxed text-slate-600">Every day has one fixed course: a seed drawn from the date, a weather line, and a board that anyone can run against. The archive keeps each day's conditions and results, so you can see what the course looked like on a given day — and what it took to survive it.</p>
+            <ul class="mt-3 divide-y divide-slate-200 border-y border-slate-200">
+${recentDailyLinksHtml()}
+            </ul>
+            <p class="mt-3 text-sm leading-relaxed text-slate-600"><a class="font-bold text-orange-700 underline decoration-2 underline-offset-4 hover:text-strava" href="/daily/${getUtcDate()}">See today's daily marathon.</a></p>
+          </section>
         </main>
         ${footerHtml()}
       </div>`;
+}
+
+/** The last few daily pages, so the archive is reachable from the one page that ranks. */
+function recentDailyLinksHtml(): string {
+  return recentDailyDates(5)
+    .map(
+      (date) =>
+        `<li><a class="inline-flex min-h-11 w-full items-center justify-between gap-3 text-sm font-bold text-ink hover:text-strava" href="/daily/${date}"><span>${escapeHtml(formatDailyDate(date))}</span><span class="font-mono text-[10px] uppercase tracking-[0.14em] text-orange-700">Daily</span></a></li>`,
+    )
+    .join('\n');
 }
 
 /**
@@ -433,6 +459,16 @@ export function renderPrerenderedPage(template: string, input: PrerenderInput, s
   ].join('\n    ');
 
   html = html.replace(/<\/head>/i, `    ${headTags}\n  </head>`);
+
+  // Tell the app this screen is server-rendered only. Without it the SPA boots,
+  // finds no matching route and falls back to the setup screen on top of the
+  // real content — the reader sees a game menu instead of the archive page.
+  if (input.staticPage) {
+    html = html.replace(
+      /<head>/i,
+      '<head>\n    <script>window.__PRERENDERED_STATIC__ = true;</script>',
+    );
+  }
 
   // Fill the mount point. React replaces this on mount with the same text.
   html = html.replace(/<div id="root"><\/div>/i, `<div id="root">${input.bodyHtml}</div>`);
