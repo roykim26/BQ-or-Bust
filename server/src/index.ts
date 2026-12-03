@@ -17,6 +17,7 @@ import { closeDb, getDailyBoard, getDailyRank, getRun, insertRun } from './db.js
 import { buildPacerGhosts, countGhostsAhead, mergeBoard } from './ghosts.js';
 import { renderSharedHtml } from './og.js';
 import { renderRunOgPng } from './ogImage.js';
+import { prerenderInputFor, renderPrerenderedPage } from './prerender.js';
 import { validateRunPayload } from './validation.js';
 import { getDailySeed, getDailyWeather, getUtcDate } from './weather.js';
 
@@ -64,6 +65,29 @@ function sendShell(reply: FastifyReply, statusCode = 200) {
       );
   }
   return reply.code(statusCode).type('text/html; charset=utf-8').send(indexTemplate);
+}
+
+/**
+ * Serves a fixed-content page with its text already in the HTML.
+ *
+ * The SPA shell alone is 2.6 kB and 22 words, so anything that does not execute
+ * JavaScript saw an empty page. The glossary is the only content on this site
+ * with search value, so it (and the three legal pages) are rendered here from
+ * the same strings React uses; the app hydrates over the top as usual.
+ */
+function sendPage(reply: FastifyReply, request: FastifyRequest, pathname: string) {
+  if (!indexTemplate) return sendShell(reply);
+
+  const input = prerenderInputFor(pathname);
+  if (!input) return sendShell(reply);
+
+  const host = request.headers.host ?? 'localhost';
+  const siteOrigin = `${(request.headers['x-forwarded-proto'] as string | undefined)?.split(',')[0]?.trim() || request.protocol}://${host}`;
+
+  return reply
+    .code(200)
+    .type('text/html; charset=utf-8')
+    .send(renderPrerenderedPage(indexTemplate, input, siteOrigin));
 }
 
 app.get('/api/health', async () => ({ ok: true }));
@@ -230,6 +254,17 @@ app.get<{ Params: { id: string } }>('/r/:id', async (request, reply) => {
     .send(renderSharedHtml(indexTemplate, run, shareUrl, imageUrl));
 });
 
+/**
+ * Fixed-content pages are registered before the static plugin so they are
+ * matched first: with `index: ['index.html']` the plugin would otherwise hand
+ * back the bare shell for `/`, which is exactly the empty page we are fixing.
+ */
+const PRERENDERED_ROUTES = ['/', '/glossary', '/about', '/privacy', '/terms'] as const;
+
+for (const route of PRERENDERED_ROUTES) {
+  app.get(route, async (request, reply) => sendPage(reply, request, route));
+}
+
 if (clientDist) {
   await app.register(fastifyStatic, {
     root: clientDist,
@@ -242,16 +277,13 @@ if (clientDist) {
 }
 
 /**
- * Paths the SPA actually renders. Anything else is a real 404: without this
+ * Paths with fixed content that the server renders itself (see PRERENDERED_ROUTES
+ * above plus the per-term pages). Everything else is a real 404: without this
  * list the SPA fallback answered every typo'd URL with the home page and a 200,
  * which made /nope look like a valid page to crawlers and to link checkers.
- * Keep in sync with FOOTER_PAGE_KINDS in client/src/components/FooterPages.tsx.
  */
-const SPA_ROUTES = new Set(['/', '/glossary', '/about', '/privacy', '/terms']);
-
-function isSpaRoute(pathname: string): boolean {
-  const normalized = pathname.length > 1 ? pathname.replace(/\/+$/, '') || '/' : pathname;
-  return SPA_ROUTES.has(normalized);
+function isRenderedPage(pathname: string): boolean {
+  return prerenderInputFor(pathname) !== null;
 }
 
 function renderNotFound(): string {
@@ -310,11 +342,11 @@ app.setNotFoundHandler((request, reply) => {
     return reply.code(404).send({ error: 'Not found.' });
   }
 
-  if (!isSpaRoute(pathname) || !indexTemplate) {
+  if (!isRenderedPage(pathname) || !indexTemplate) {
     return sendNotFound(reply);
   }
 
-  return sendShell(reply);
+  return sendPage(reply, request, pathname);
 });
 
 const port = Number(process.env.PORT ?? 3000);
