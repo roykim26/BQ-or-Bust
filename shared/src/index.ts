@@ -6,3 +6,4 @@ export * from './epitaphs.js';
 export * from './events.js';
 export * from './simulator.js';
 export * from './replay.js';
+export * from './content/glossary.js';
