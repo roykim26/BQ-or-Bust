@@ -18,6 +18,7 @@ import { buildPacerGhosts, countGhostsAhead, mergeBoard } from './ghosts.js';
 import { renderSharedHtml } from './og.js';
 import { renderRunOgPng } from './ogImage.js';
 import { prerenderInputFor, renderPrerenderedPage } from './prerender.js';
+import { registerSeoRoutes } from './seoRoutes.js';
 import { validateRunPayload } from './validation.js';
 import { getDailySeed, getDailyWeather, getUtcDate } from './weather.js';
 
@@ -79,7 +80,7 @@ function sendPage(reply: FastifyReply, request: FastifyRequest, pathname: string
   if (!indexTemplate) return sendShell(reply);
 
   const input = prerenderInputFor(pathname);
-  if (!input) return sendShell(reply);
+  if (!input) return sendNotFound(reply);
 
   const host = request.headers.host ?? 'localhost';
   const siteOrigin = `${(request.headers['x-forwarded-proto'] as string | undefined)?.split(',')[0]?.trim() || request.protocol}://${host}`;
@@ -91,6 +92,9 @@ function sendPage(reply: FastifyReply, request: FastifyRequest, pathname: string
 }
 
 app.get('/api/health', async () => ({ ok: true }));
+
+registerSeoRoutes(app);
+
 
 const adsensePublisherId = (process.env.ADSENSE_PUBLISHER_ID ?? '').trim();
 
@@ -264,6 +268,11 @@ const PRERENDERED_ROUTES = ['/', '/glossary', '/about', '/privacy', '/terms'] as
 for (const route of PRERENDERED_ROUTES) {
   app.get(route, async (request, reply) => sendPage(reply, request, route));
 }
+
+// One page per glossary term. Unknown slugs fall through to the 404 handler.
+app.get<{ Params: { slug: string } }>('/glossary/:slug', async (request, reply) =>
+  sendPage(reply, request, `/glossary/${request.params.slug}`),
+);
 
 if (clientDist) {
   await app.register(fastifyStatic, {

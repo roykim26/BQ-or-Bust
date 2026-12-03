@@ -6,9 +6,13 @@ import {
   GLOSSARY_TERMS,
   LEGAL_UPDATED,
   PACE_TARGETS,
+  findGlossaryTerm,
+  glossarySlug,
+  glossaryTermsByCategory,
   sectionsFor,
   type ContentSection,
   type FooterPageKind,
+  type GlossaryTerm,
 } from '@bq-or-bust/engine';
 import { formatPace } from '../utils/formatters';
 import { AdSlot } from './AdSlot';
@@ -134,7 +138,18 @@ function GlossaryContent({ onNavigate }: { onNavigate: (path: string) => void })
               {terms.map((term) => (
                 <article key={term.term} className="border border-slate-200 bg-white p-4">
                   <div className="flex items-start justify-between gap-3">
-                    <h3 className="text-base font-black tracking-tight text-ink">{term.term}</h3>
+                    <h3 className="text-base font-black tracking-tight text-ink">
+                      <a
+                        href={`/glossary/${glossarySlug(term.term)}`}
+                        onClick={(event) => {
+                          event.preventDefault();
+                          onNavigate(`/glossary/${glossarySlug(term.term)}`);
+                        }}
+                        className="hover:text-strava"
+                      >
+                        {term.term}
+                      </a>
+                    </h3>
                     <span className="shrink-0 border border-slate-200 px-1.5 py-0.5 font-mono text-[9px] uppercase tracking-wider text-slate-400">
                       {term.category}
                     </span>
@@ -142,6 +157,18 @@ function GlossaryContent({ onNavigate }: { onNavigate: (path: string) => void })
                   <p className="mt-2 text-sm leading-relaxed text-slate-600">{term.definition}</p>
                   <p className="mt-2 border-l-2 border-strava pl-3 font-mono text-[11px] leading-relaxed text-orange-700">
                     {term.gameNote}
+                  </p>
+                  <p className="mt-2 font-mono text-[10px] uppercase tracking-[0.14em]">
+                    <a
+                      href={`/glossary/${glossarySlug(term.term)}`}
+                      onClick={(event) => {
+                        event.preventDefault();
+                        onNavigate(`/glossary/${glossarySlug(term.term)}`);
+                      }}
+                      className="inline-flex min-h-11 items-center text-slate-400 hover:text-strava"
+                    >
+                      Read the full entry
+                    </a>
                   </p>
                 </article>
               ))}
@@ -175,6 +202,144 @@ function GlossaryContent({ onNavigate }: { onNavigate: (path: string) => void })
       <AdSlot position="bottom" />
     </div>
   );
+}
+
+/**
+ * A single glossary entry, at `/glossary/<slug>`.
+ *
+ * The server renders the same page for crawlers; this is the in-app version so
+ * clicking a term does not reload the document. Both read the same strings.
+ */
+export function GlossaryTermPage({
+  term,
+  onNavigate,
+}: {
+  term: GlossaryTerm;
+  onNavigate: (path: string) => void;
+}) {
+  const siblings = glossaryTermsByCategory(term.category).filter((entry) => entry.term !== term.term);
+  const playHref = `/?seed=glossary-${glossarySlug(term.term)}&utm_source=glossary&utm_medium=internal&utm_campaign=${glossarySlug(term.term)}`;
+
+  return (
+    <div className="flex min-h-screen flex-col">
+      <header className="relative border-b border-slate-200 bg-white px-5 pb-6 pt-5">
+        <div className="caution-stripes absolute inset-x-0 top-0 h-1.5" />
+        <div className="flex items-center justify-between gap-3">
+          <button
+            type="button"
+            onClick={() => onNavigate('/glossary')}
+            className="inline-flex min-h-11 items-center gap-2 font-mono text-[10px] font-bold uppercase tracking-[0.18em] text-orange-700 hover:text-strava"
+          >
+            <ArrowLeft className="h-3.5 w-3.5" />
+            All 20 terms
+          </button>
+          <span className="flex items-center gap-2">
+            <span className="flex h-7 w-7 items-center justify-center bg-strava text-[11px] font-black text-white">
+              BQ
+            </span>
+            <span className="font-mono text-[9px] font-bold uppercase tracking-[0.16em] text-slate-400">
+              Field notes
+            </span>
+          </span>
+        </div>
+        <div className="mt-6 font-mono text-[10px] font-bold uppercase tracking-[0.2em] text-orange-700">
+          Glossary // {term.category}
+        </div>
+        <h1 className="mt-2 text-4xl font-black leading-none tracking-tighter text-ink">
+          {term.term}
+        </h1>
+        <p className="mt-3 max-w-sm text-sm leading-relaxed text-slate-500">
+          What "{term.term}" means to a runner, and how it works in the simulator.
+        </p>
+      </header>
+
+      <main className="flex-1 space-y-8 px-5 py-7">
+        <section>
+          <h2 className="font-mono text-[10px] font-bold uppercase tracking-[0.2em] text-orange-700">
+            The word
+          </h2>
+          <p className="mt-2 text-base leading-relaxed text-slate-700">{term.definition}</p>
+        </section>
+
+        <section>
+          <h2 className="font-mono text-[10px] font-bold uppercase tracking-[0.2em] text-orange-700">
+            In the simulator
+          </h2>
+          <p className="mt-2 border-l-2 border-strava pl-3 text-sm leading-relaxed text-orange-700">
+            {term.gameNote}
+          </p>
+        </section>
+
+        {siblings.length > 0 && (
+          <section>
+            <h2 className="font-mono text-[10px] font-bold uppercase tracking-[0.2em] text-orange-700">
+              Also in {term.category}
+            </h2>
+            <ul className="mt-2 border border-slate-200 bg-white px-4">
+              {siblings.map((entry) => (
+                <li key={entry.term} className="border-b border-slate-200 last:border-0">
+                  <a
+                    href={`/glossary/${glossarySlug(entry.term)}`}
+                    onClick={(event) => {
+                      event.preventDefault();
+                      onNavigate(`/glossary/${glossarySlug(entry.term)}`);
+                    }}
+                    className="inline-flex min-h-11 w-full items-center gap-2 text-sm font-bold text-ink hover:text-strava"
+                  >
+                    <span className="font-mono text-[10px] uppercase tracking-[0.14em] text-orange-700">
+                      Read
+                    </span>
+                    {entry.term}
+                  </a>
+                </li>
+              ))}
+            </ul>
+          </section>
+        )}
+
+        <section className="border-2 border-ink bg-white p-4 shadow-hard">
+          <h2 className="text-base font-black tracking-tight text-ink">
+            Survive the race this word came from.
+          </h2>
+          <p className="mt-2 text-sm leading-relaxed text-slate-600">
+            26.2 miles, 13 checkpoints, one seeded course. Find out whether you qualify or end up in
+            the porta-potty.
+          </p>
+          <p className="mt-3">
+            <a
+              href={playHref}
+              onClick={(event) => {
+                event.preventDefault();
+                window.location.assign(playHref);
+              }}
+              className="inline-flex min-h-11 items-center border-2 border-ink bg-strava px-4 font-mono text-[11px] font-bold uppercase tracking-[0.16em] text-white shadow-hard transition-transform active:translate-x-0.5 active:translate-y-0.5 active:shadow-none"
+            >
+              Start a run
+            </a>
+          </p>
+        </section>
+
+        <p className="text-center">
+          <button
+            type="button"
+            onClick={() => onNavigate('/glossary')}
+            className="inline-flex min-h-11 items-center font-mono text-[10px] uppercase tracking-[0.16em] text-slate-500 hover:text-strava"
+          >
+            Back to the glossary
+          </button>
+        </p>
+      </main>
+
+      <SiteFooter onNavigate={onNavigate} activePage="glossary" />
+    </div>
+  );
+}
+
+/** Resolves `/glossary/<slug>` to a term, or null when the slug is unknown. */
+export function resolveGlossaryTerm(pathname: string): GlossaryTerm | null {
+  const match = /^\/glossary\/([a-z0-9-]+)\/?$/.exec(pathname);
+  if (!match) return null;
+  return findGlossaryTerm(match[1]) ?? null;
 }
 
 export function SiteFooter({

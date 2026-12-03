@@ -4,10 +4,12 @@ import {
   GLOSSARY_TERMS,
   LEGAL_UPDATED,
   PACE_TARGETS,
+  findGlossaryTerm,
   glossarySlug,
   glossaryTermsByCategory,
   sectionsFor,
   type FooterPageKind,
+  type GlossaryTerm,
 } from '@bq-or-bust/engine';
 import { escapeHtml } from './og.js';
 
@@ -38,6 +40,9 @@ export interface PrerenderInput {
 }
 
 const SITE_NAME = 'BQ or Bust';
+
+/** Absolute URLs are required by JSON-LD; the canonical href is still built from the request. */
+const SITE_ORIGIN = 'https://game.waystoneai.online';
 
 const FOOTER_LINKS: { href: string; label: string }[] = [
   { href: '/glossary', label: 'Glossary' },
@@ -253,9 +258,68 @@ function homeBodyHtml(): string {
 }
 
 /**
- * Maps a pathname to prerendered content, or null when the page needs the app
- * (the race itself) or does not exist at all.
+ * One page per glossary term.
+ *
+ * The glossary index is a single page competing for "marathon terms"; each term
+ * is the page that can compete for the query a runner actually types ("what does
+ * bonking mean"). Splitting them also gives every entry its own URL to link to
+ * from a forum post, which is the only link building this project can afford.
  */
+function termBodyHtml(term: GlossaryTerm): string {
+  const slug = glossarySlug(term.term);
+  const siblings = glossaryTermsByCategory(term.category).filter((entry) => entry.term !== term.term);
+
+  const alsoHtml = siblings
+    .map(
+      (entry) =>
+        `<li class="border-b border-slate-200 last:border-0"><a class="inline-flex min-h-11 w-full items-center gap-2 text-sm font-bold text-ink hover:text-strava" href="/glossary/${glossarySlug(entry.term)}"><span class="font-mono text-[10px] uppercase tracking-[0.14em] text-orange-700">Read</span>${escapeHtml(entry.term)}</a></li>`,
+    )
+    .join('');
+
+  const playHref = `/?seed=glossary-${slug}&utm_source=glossary&utm_medium=internal&utm_campaign=${slug}`;
+
+  return `<div class="flex min-h-screen flex-col">
+        <header class="relative border-b border-slate-200 bg-white px-5 pb-6 pt-5">
+          <div class="caution-stripes absolute inset-x-0 top-0 h-1.5"></div>
+          <div class="flex items-center justify-between gap-3">
+            <a href="/glossary" class="inline-flex min-h-11 items-center gap-2 font-mono text-[10px] font-bold uppercase tracking-[0.18em] text-orange-700 hover:text-strava">All 20 terms</a>
+            <span class="flex items-center gap-2">
+              <span class="flex h-7 w-7 items-center justify-center bg-strava text-[11px] font-black text-white">BQ</span>
+              <span class="font-mono text-[9px] font-bold uppercase tracking-[0.16em] text-slate-400">Field notes</span>
+            </span>
+          </div>
+          <div class="mt-6 font-mono text-[10px] font-bold uppercase tracking-[0.2em] text-orange-700">Glossary // ${escapeHtml(term.category)}</div>
+          <h1 class="mt-2 text-4xl font-black leading-none tracking-tighter text-ink">${escapeHtml(term.term)}</h1>
+          <p class="mt-3 max-w-sm text-sm leading-relaxed text-slate-500">What "${escapeHtml(term.term)}" means to a runner, and how it works in the simulator.</p>
+        </header>
+        <main class="flex-1 space-y-8 px-5 py-7">
+          <section>
+            <h2 class="font-mono text-[10px] font-bold uppercase tracking-[0.2em] text-orange-700">The word</h2>
+            <p class="mt-2 text-base leading-relaxed text-slate-700">${escapeHtml(term.definition)}</p>
+          </section>
+          <section>
+            <h2 class="font-mono text-[10px] font-bold uppercase tracking-[0.2em] text-orange-700">In the simulator</h2>
+            <p class="mt-2 border-l-2 border-strava pl-3 text-sm leading-relaxed text-orange-700">${escapeHtml(term.gameNote)}</p>
+          </section>
+          ${
+            alsoHtml
+              ? `<section>
+            <h2 class="font-mono text-[10px] font-bold uppercase tracking-[0.2em] text-orange-700">Also in ${escapeHtml(term.category)}</h2>
+            <ul class="mt-2 border border-slate-200 bg-white px-4">${alsoHtml}</ul>
+          </section>`
+              : ''
+          }
+          <section class="border-2 border-ink bg-white p-4 shadow-hard">
+            <h2 class="text-base font-black tracking-tight text-ink">Survive the race this word came from.</h2>
+            <p class="mt-2 text-sm leading-relaxed text-slate-600">26.2 miles, 13 checkpoints, one seeded course. Find out whether you qualify or end up in the porta-potty.</p>
+            <p class="mt-3"><a class="inline-flex min-h-11 items-center border-2 border-ink bg-strava px-4 font-mono text-[11px] font-bold uppercase tracking-[0.16em] text-white shadow-hard transition-transform active:translate-x-0.5 active:translate-y-0.5 active:shadow-none" href="${escapeHtml(playHref)}">Start a run</a></p>
+          </section>
+          <p class="text-center"><a class="inline-flex min-h-11 items-center font-mono text-[10px] uppercase tracking-[0.16em] text-slate-500 hover:text-strava" href="/glossary">Back to the glossary</a></p>
+        </main>
+        ${footerHtml()}
+      </div>`;
+}
+
 export function prerenderInputFor(pathname: string): PrerenderInput | null {
   const route = pathname.length > 1 ? pathname.replace(/\/+$/, '') || '/' : pathname;
 
@@ -268,6 +332,35 @@ export function prerenderInputFor(pathname: string): PrerenderInput | null {
       canonicalPath: '/',
       bodyHtml: homeBodyHtml(),
       jsonLd: [videoGameJsonLd()],
+    };
+  }
+
+  // One page per glossary term: /glossary/<slug>.
+  const termMatch = /^\/glossary\/([a-z0-9-]+)$/.exec(route);
+  if (termMatch) {
+    const term = findGlossaryTerm(termMatch[1]);
+    if (!term) return null;
+
+    return {
+      route,
+      title: `${term.term} — A Runner's Definition | ${SITE_NAME}`,
+      description: term.definition.slice(0, 250),
+      canonicalPath: route,
+      bodyHtml: termBodyHtml(term),
+      jsonLd: [
+        JSON.stringify({
+          '@context': 'https://schema.org',
+          '@type': 'DefinedTerm',
+          name: term.term,
+          description: term.definition,
+          inDefinedTermSet: {
+            '@type': 'DefinedTermSet',
+            name: "Runner's Glossary",
+            url: `${SITE_ORIGIN}/glossary`,
+          },
+          url: `${SITE_ORIGIN}${route}`,
+        }),
+      ],
     };
   }
 

@@ -1,6 +1,6 @@
 import { Suspense, lazy, useCallback, useEffect, useRef, useState } from 'react';
 import { BonkRescueModal } from './components/BonkRescueModal';
-import { FOOTER_PAGE_KINDS, FooterPage } from './components/FooterPages';
+import { FOOTER_PAGE_KINDS, FooterPage, GlossaryTermPage, resolveGlossaryTerm } from './components/FooterPages';
 import { LeaderboardModal } from './components/LeaderboardModal';
 import { RaceScreen } from './components/RaceScreen';
 import { ResultScreen } from './components/ResultScreen';
@@ -434,6 +434,17 @@ export default function App() {
   const normalizedPath = path.replace(/\/+$/, '') || '/';
   const footerSlug = normalizedPath.startsWith('/') ? normalizedPath.slice(1) : '';
   const footerKind = FOOTER_PAGE_KINDS.find((kind) => kind === footerSlug);
+  const glossaryTerm = resolveGlossaryTerm(normalizedPath);
+
+  if (glossaryTerm) {
+    return (
+      <div className="min-h-screen bg-slate-100">
+        <div className="mx-auto min-h-screen w-full max-w-md bg-slate-50 shadow-2xl">
+          <GlossaryTermPage term={glossaryTerm} onNavigate={navigate} />
+        </div>
+      </div>
+    );
+  }
 
   if (footerKind) {
     return (

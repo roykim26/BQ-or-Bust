@@ -1,3 +1,5 @@
+import { findGlossaryTerm, glossarySlug } from '@bq-or-bust/engine';
+
 const SITE_ORIGIN = 'https://game.waystoneai.online';
 
 export interface RouteMeta {
@@ -49,6 +51,23 @@ function normalizePath(pathname: string): string {
 }
 
 /**
+ * Per-term metadata for `/glossary/<slug>`.
+ *
+ * Derived from the same strings the server prerenders, so the title a crawler
+ * indexes and the title the app sets on navigation cannot disagree.
+ */
+function termMeta(slug: string): RouteMeta | null {
+  const term = findGlossaryTerm(slug);
+  if (!term) return null;
+
+  return {
+    title: `${term.term} — A Runner's Definition | BQ or Bust`,
+    description: term.definition.slice(0, 250),
+    canonicalPath: `/glossary/${glossarySlug(term.term)}`,
+  };
+}
+
+/**
  * Maps a client-side pathname to the title, description, canonical URL, and
  * robots directive it should expose. Pure so it can be unit tested.
  */
@@ -59,6 +78,12 @@ export function resolveRouteMeta(pathname: string): RouteMeta {
 
   const page = PAGE_META[normalized];
   if (page) return page;
+
+  const termMatch = /^\/glossary\/([a-z0-9-]+)$/.exec(normalized);
+  if (termMatch) {
+    const meta = termMeta(termMatch[1]);
+    if (meta) return meta;
+  }
 
   // `/r/:id` is rendered by the server with its own Open Graph tags. Keep it out
   // of the index (thin, ephemeral content) but still let crawlers follow links.
