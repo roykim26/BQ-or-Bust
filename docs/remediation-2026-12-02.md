@@ -24,8 +24,9 @@
 | R-14 | P2-7 / P2-8 | heading 层级修复 + 移动端点击目标 ≥44px | P2 | 1h | DONE |
 | R-15 | — | 提交拆分 + 修 `.gitignore` 吞掉 `client/src/data` 的仓库级 bug | P0 | — | DONE |
 | R-16 | — | 生产部署后的逐项线上验证 + 404 缓存头补漏 | P0 | — | DONE |
+| R-17 | — | 无广告时自动隐藏广告位；保留 Cloudflare 流量统计的 CSP 配置 | P1 | — | DONE（CSP 待改 Caddy 生效） |
 
-R-13 / R-14 是本轮收官时补的两项：R-13 是 R-12 之外真正回答「能不能上线」的一步（原 Dockerfile 根本构建不出镜像），R-14 是上一版列进 backlog 的两条，顺手做掉。R-15 是拆提交时发现的：`.gitignore` 的裸 `data/` 规则让 `client/src/data/` 从未入库，干净 clone 编不过——这个 bug 比本轮任何一条 P1 都严重，因为它让整个仓库不可构建。R-16 是部署之后把整张表拿到生产上逐条复验，并顺手补掉了共享链接 404 缺 `no-store` 的漏。
+R-13 / R-14 是本轮收官时补的两项：R-13 是 R-12 之外真正回答「能不能上线」的一步（原 Dockerfile 根本构建不出镜像），R-14 是上一版列进 backlog 的两条，顺手做掉。R-15 是拆提交时发现的：`.gitignore` 的裸 `data/` 规则让 `client/src/data/` 从未入库，干净 clone 编不过——这个 bug 比本轮任何一条 P1 都严重，因为它让整个仓库不可构建。R-16 是部署之后把整张表拿到生产上逐条复验，并顺手补掉了共享链接 404 缺 `no-store` 的漏。R-17 是部署后用户提的两个运营问题：不接广告时空位怎么处理、要保留 Cloudflare 统计该怎么配 CSP。
 
 ---
 
@@ -224,7 +225,7 @@ node .audit/probe-prod.mjs                                      # 生产只读 4
 - **安全头重复**已在 Caddy 侧修掉（R-16 验证 6 条各一份）；`scripts/check-headers.mjs` 留作回归入口。
 - **`data/` 里的旧 SQLite 与 `.audit/` 下的探针脚本**都不进版本库：`.gitignore` 现在锚定成 `/data/`、`/server/data/`（见 R-15），并显式忽略 `.audit/`——它是这套回归的唯一证据来源，留在本地即可，不要入库（7.4 MB 截图与临时库）。
 - **`/ads.txt` 仍是 404**：`ADSENSE_PUBLISHER_ID` 未配置。要接 AdSense 才需要处理。
-- **Cloudflare Web Analytics 被 CSP 拦**：需在 Cloudflare 面板关掉，或把 `static.cloudflareinsights.com` 加进 `script-src`（反代/CDN 侧，仓库改不到）。
+- **Cloudflare Web Analytics 被 CSP 拦**：`DEPLOY.md § 4.1` 已给出改好的 Caddyfile（加 `static.cloudflareinsights.com` 到 `script-src`），**服务器上要手动改并 reload**，仓库改不到（见 R-17）。
 - **共享链接 404 的 `no-store` 已修但未部署**（commit `ef7dd26`），下次发版生效。
 
 ---
@@ -275,7 +276,7 @@ src/types/game.ts(20,8): error TS2307: Cannot find module '@bq-or-bust/engine'
 **拆的过程中撞出两个与本次整改无关、但会让仓库不可用的 bug**：
 
 1. **`.gitignore:9` 是裸 `data/`** —— git 的 ignore 对任意层级生效，于是 `client/src/data/` 整个目录从来没进过版本库（`git ls-tree -r HEAD client/src/data` 为空）。而 `client/src/components/FooterPages.tsx:2` 就 `import ... from '../data/glossary'`，**干净 clone 根本编译不过**。已改成锚定的 `/data/` 与 `/server/data/`，并 `git add` 了 `glossary.ts` 与 `archetypes.ts`。验证：`git clone` 到临时目录 → `npm ci` → `npm run typecheck` / `npm test`(98) / `npm run build` 全过。
-2. **根 `package.json` 的 description 有双编码破折号**（`鈥?`，即 U+2014 被 GBK 误解后回写），已修回 `—`。
+2. **根 `package.json` 的 description 有双编码破折号**（U+2014 被 GBK 误解后回写成 U+9225 加半角问号），已修回 `—`。
 
 顺带删掉两个同内容副本：`client/src/data/events.json`（与 `shared/src/events.ts` 的 EVENTS 逐字段一致，64 条）与 `client/src/data/epitaphs.ts`（与 `shared/src/epitaphs.ts` SHA256 相同，且已无引用）。
 
@@ -337,3 +338,83 @@ node -e "const d=await fetch('https://game.waystoneai.online/api/daily');console
 
 1. **`/ads.txt` 返回 404 `ads.txt is not configured`**。`ADSENSE_PUBLISHER_ID` 没配（仓库里没有 `.env`，compose 传的是空默认值）。也就是说现在既没有假广告、也没有真广告——如果打算接 AdSense，需要先配这个环境变量；如果不打算，这条路由可以留着不碍事。
 2. **浏览器控制台唯一报错来自 Cloudflare**：`static.cloudflareinsights.com/beacon.min.js` 被 `script-src 'self' 'unsafe-inline'` 拦下。这是 Cloudflare 自己在注入 Web Analytics，而 CSP 不允许。要么在 Cloudflare 面板关掉 Web Analytics，要么把该域加进 `script-src`。属于反代/CDN 侧配置，仓库里改不到。
+
+---
+
+## R-17 · 无广告时隐藏广告位 + 保留 Cloudflare 统计 — DONE
+
+用户部署后问的两件事：暂时不接广告，能不能让空广告位自动消失；以及要保留 Cloudflare 流量统计该怎么配。
+
+### 1. 空广告位：代码上早就不渲染了，本轮把它钉死
+
+`AdSlot` 在 R-02 之后就是「没配就 `return null`」，本轮只是把判定抽成可测的纯函数并补测试，防止以后有人加回占位框：
+
+```ts
+// client/src/services/adService.ts
+export function isAdSlotConfigured(mode: AdMode, clientId: string, slotId: string): boolean {
+  return mode === 'adsense' && clientId.trim().length > 0 && slotId.trim().length > 0;
+}
+```
+
+半配置（有 `VITE_AD_MODE=adsense` 但 id 没填、或只填了其中一个）必须与完全没配**表现一致**，否则首屏会留一个空白矩形——这正是要防的。`client/src/services/adService.test.ts` 四个用例锁住它，`npm run test -w client` 45 个用例通过。
+
+生产实测（`.audit/probe-noads.mjs`）：首页 `main` 下 6 个 section，相邻间距全部恰好 28px（= section 间距），**没有任何 90px 的占位**；`placeholders: []`、`adNodes: []`；共享结果页同样为空。
+
+> 如果仍然看到空位，那是**浏览器缓存的旧 JS**——按 `Ctrl+Shift+R` 硬刷新，或确认 `VITE_AD_MODE` 没有设成 `adsense`。
+
+### 2. Cloudflare 统计：唯一真故障是 CSP，改一条即可
+
+生产上现状是**三件事同时成立**，只有第一件是真故障：
+
+| 事实 | 值 |
+|---|---|
+| Cloudflare 在边缘注入了 beacon | 是（`beacon.min.js/vce70…`，token `2e2950d4…`） |
+| CSP 拦住了它 | 是 → `script-src 'self' 'unsafe-inline'`，控制台报 `violates … The action has been blocked` |
+| 数据往哪发 | 同源 `/cdn-cgi/rum` |
+
+**关键更正（一度误判）**：用 `curl` POST `/cdn-cgi/rum` 得到 `404`，看起来像「即使修了 CSP 数据也无处可发」。用 CDP 的 `Page.setBypassCSP` 让**真实 beacon 在浏览器里跑**之后实测：`beacon.min.js` → `200`，`/cdn-cgi/rum?` → **`204`**。也就是说 RUM 端点只认浏览器发出的那个请求，脚本探针的 404 是假信号，**CSP 是唯一需要修的东西**。
+
+改法（`DEPLOY.md § 4.1` 的 Caddyfile 已经改成这个）：
+
+```
+script-src 'self' 'unsafe-inline' https://static.cloudflareinsights.com
+connect-src 'self' https://cloudflareinsights.com
+```
+
+- `script-src` 那条是必须的，beacon 脚本从 `static.cloudflareinsights.com` 加载。
+- `connect-src` 那条是**保险**：代理站点数据走同源 `/cdn-cgi/rum`（`'self'` 已覆盖），但站点哪天不代理了就会改发 `cloudflareinsights.com`，而这种失败是静默的。
+- 不要用 `script-src 'unsafe-eval'` / `default-src https:` / 删 CSP 来解决——那会反手废掉 R-01 自托管字体的意义。
+
+`scripts/check-headers.mjs` 现在两半都查：查完六条头（缺失/重复）后，再带 `accept: text/html` 抓页面找被注入的 beacon，校验 `script-src`/`connect-src` 是否放行。RUM 探针只作提示、不判失败（就是上面那个假信号）：
+
+```
+✓ content-security-policy: … script-src 'self' 'unsafe-inline'   ← 改之前
+✗ cloudflare beacon: script-src does not allow https://static.cloudflareinsights.com
+- cloudflare RUM: RUM endpoint 404s for a scripted request — expected, …
+FAIL: see DEPLOY.md § 4.1 and § 4.2.        (exit 1)
+```
+
+改完 Caddy 后重跑，beacon 那行变 `✓` 即通过，控制台也不再报错。
+
+### 3. 顺带确认：项目自带第一方统计，不依赖 Cloudflare
+
+`server/src/analytics.ts` + `client/src/services/analytics.ts` 是一套自建的埋点：前端 POST `/api/track`，服务端写 `data/analytics.db`。
+
+- **`analytics.db` 在 `./data` 卷里**（`resolveAnalyticsPath()` → `/app/data/analytics.db`），重建镜像不丢数据。
+- 报表：`docker compose exec app node dist/analyticsReport.js --days 7`，九个板块（流量总览 / 日流量 / 热门页面 / 来源 / 受众 / 漏斗 / 对局结果 / 互动 / 事件选择）。
+- 尊重 `DNT`/`GPC`，`?notrack=1` 可单次退出。
+- 实测：造 3 条事件后报表正确输出 `Page views 2 / Unique visitors 1 / Sessions 1 / Runs started 1`。
+
+所以「要看流量」有两个独立来源，任何一个挂了另一个还能用。这条也写进了 `DEPLOY.md § 10.2`。
+
+### 证据
+
+| 项 | 结果 |
+|---|---|
+| 广告位（本地+生产） | `placeholders: []`、`adNodes: []`，无 90px 空隙 |
+| 客户端单测 | 45 passed（新增 4 条广告位判定） |
+| typecheck | client / server / shared 全 0 错 |
+| beacon 实跑（CDP 绕过 CSP） | `beacon.min.js` 200、`/cdn-cgi/rum` **204** |
+| `check-headers.mjs`（改前生产） | 六条头 ✓；beacon ✗；exit 1 |
+
+**遗留**：CSP 那一条在服务器的 Caddyfile 里，仓库改不到——需要按 `DEPLOY.md § 4.1` 改完 `sudo systemctl reload caddy`，然后重跑 `node scripts/check-headers.mjs https://game.waystoneai.online` 看到 beacon ✓ 为止。
