@@ -25,6 +25,10 @@
 | R-15 | — | 提交拆分 + 修 `.gitignore` 吞掉 `client/src/data` 的仓库级 bug | P0 | — | DONE |
 | R-16 | — | 生产部署后的逐项线上验证 + 404 缓存头补漏 | P0 | — | DONE |
 | R-17 | — | 无广告时自动隐藏广告位；保留 Cloudflare 流量统计的 CSP 配置 | P1 | — | DONE（CSP 待改 Caddy 生效） |
+| R-18 | A1/A2 | 服务端预渲染 5 条静态页（爬虫不再看到空壳） | P1 | — | DONE |
+| R-19 | A3/A4/A5 | 每个词条独立 URL + 逐页 meta + JSON-LD | P1 | — | DONE |
+| R-20 | A6/B1 | sitemap 扩到全站 + `llms.txt` + IndexNow | P1 | — | DONE |
+| R-21 | C1 | `/daily/<date>` 每日种子归档页 | P1 | — | DONE |
 
 R-13 / R-14 是本轮收官时补的两项：R-13 是 R-12 之外真正回答「能不能上线」的一步（原 Dockerfile 根本构建不出镜像），R-14 是上一版列进 backlog 的两条，顺手做掉。R-15 是拆提交时发现的：`.gitignore` 的裸 `data/` 规则让 `client/src/data/` 从未入库，干净 clone 编不过——这个 bug 比本轮任何一条 P1 都严重，因为它让整个仓库不可构建。R-16 是部署之后把整张表拿到生产上逐条复验，并顺手补掉了共享链接 404 缺 `no-store` 的漏。R-17 是部署后用户提的两个运营问题：不接广告时空位怎么处理、要保留 Cloudflare 统计该怎么配 CSP。
 
@@ -418,3 +422,62 @@ FAIL: see DEPLOY.md § 4.1 and § 4.2.        (exit 1)
 | `check-headers.mjs`（改前生产） | 六条头 ✓；beacon ✗；exit 1 |
 
 **遗留**：CSP 那一条在服务器的 Caddyfile 里，仓库改不到——需要按 `DEPLOY.md § 4.1` 改完 `sudo systemctl reload caddy`，然后重跑 `node scripts/check-headers.mjs https://game.waystoneai.online` 看到 beacon ✓ 为止。
+
+---
+
+## R-18 ~ R-21 · 内容地基（growth-plan 阶段 A/B/C）— DONE
+
+> 依据 `docs/growth-plan-2026-12-02.md`。这一组的共同前提是同一件事故：**生产上 `/glossary`、`/about`、`/privacy`、`/terms` 都是 200，但返回的是只有 2608 字节、22 个词的空壳**（`<div id="root"></div>` 里什么都没有）。整个增长计划赌的是"用跑步黑话抢搜索"，而爬虫看到的东西比 404 还不如——404 至少诚实。
+
+### R-18 · 预渲染 5 条静态页（A1/A2）
+
+- 改前/改后可索引正文：`/` 22 → **281** 词、`/glossary` 22 → **1486**、`/about` 22 → **413**、`/privacy` 22 → **720**、`/terms` 22 → **518**。
+- `server/src/prerender.ts`（新增）：`prerenderInputFor(pathname)` 为 5 条路由各生成 `{title, description, canonicalPath, bodyHtml, jsonLd}`；`renderPrerenderedPage(template, input, siteOrigin)` 把内容填进 `<div id="root">`，并保证整份文档里 title / description / canonical **各只有一份**（模板里的旧 description 会被删掉而不是追加）。
+- `server/src/index.ts`：`PRERENDERED_ROUTES` 在 `@fastify/static` 之前注册，`sendPage()` 对未预渲染路径改走 `sendNotFound()`（这是 R-08 的延续：未知路径必须是 404，不是空壳 200）。
+- **没有引入 `react-dom/server`**：内容是纯数据，模板字符串就够；往 server 镜像里塞第二份 React 不划算。模板复用同一批 Tailwind 类，所以 React 挂载时视觉不变。
+- `shared/src/content/pages.ts`（新增）：about / privacy / terms 的长文案从 `FooterPages.tsx` 搬到 shared，服务端预渲染与客户端 React 读**同一份**。`FooterPages.tsx` 517 → 317 行。
+- 证据：`probe-a1.mjs` **47/47**；JS 关闭截图三张均可读、字体仍是 Archivo；JS 开启后 `rootChildren=1`、无重复 header、console 与 pageErrors 全空。
+
+### R-19 · 词条独立 URL + 逐页 meta + JSON-LD（A3/A4/A5）
+
+- 20 个词条各有 `/glossary/<slug>`（`glossarySlug()`：`PR / PB` → `pr-pb`、`Zone 2` → `zone-2`）。
+- 每页独立 `<title>`（`<词条> — A Runner's Definition | BQ or Bust`）、`<meta description>`、canonical、以及 `DefinedTerm` 结构化数据（`inDefinedTermSet` 指向 `/glossary`）。
+- 词条页结构：h1 词名 → h2 `The word`（定义）/ h2 `In the simulator`（玩法对应）/ h2 `Also in <分类>`（同分类互链）→ CTA `/`+`?seed=glossary-<slug>&utm_source=glossary`。**CTA 带独立 seed**，这样分享卡转化漏斗能按词条归因。
+- 客户端 `FooterPages.tsx` 新增 `GlossaryTermPage` + `resolveGlossaryTerm()`；`App.tsx` 在 footer 分支前匹配，`navigate()` 走 `pushState`（不刷新）。
+- `client/src/utils/seo.ts` 的 `resolveRouteMeta` 增加 `/glossary/<slug>` 分支。
+- 顺带修数据与引擎不符：`Zone 2` 的 gameNote 写 "22 seconds per mile"，而 `simulator.ts` 的 `paceOffsetSec` 是 **45**，已改。
+- 证据：`probe-a3.mjs` **170/170**；`probe-a3-ui.mjs` 点击兄弟词条后 URL/title 都变且未刷新；无 JS 时 `/glossary` 1480 词 40 个词条链接。
+
+### R-20 · sitemap 全站 + `llms.txt` + IndexNow（A6/B1）
+
+- `server/src/seoFiles.ts`（新增）：`renderSitemap()` / `renderLlmsTxt()` / `indexNowKey()`；`server/src/seoRoutes.ts` 注册 `/sitemap.xml`、`/llms.txt`、`/<INDEXNOW_KEY>.txt`。删掉 `client/public/sitemap.xml`（改为生成，否则手写文件会漏掉新页面）。
+- sitemap：5 条固定页 + 20 词条 + 最近 14 天 daily（`SITEMAP_DAILY_DAYS`）。**每日归档只广告最近 14 天**——归档页本身无限增长，但让 sitemap 跟着无限增长只会把抓取预算摊薄。
+- `llms.txt`：给答案引擎的目录，H1 + 摘要 + 20 个词条链接 + 关键页面。
+- `DEPLOY.md § 7.1`（新增）：IndexNow 用法（`POST https://api.indexnow.org/indexnow`，200/202 表接受、403 表 key 不匹配）+ 四条"改完怎么验"的命令。
+- 证据：`probe-a6.mjs` **17/17**（sitemap 无重复、每个 URL 本地都 200、llms.txt 结构正确、key 文件匹配）。
+
+### R-21 · `/daily/<date>` 每日归档（C1）
+
+- 全站唯一**不需要有人写**就能规模化的内容源：每天一个 seed、一行天气、一张榜。
+- `server/src/dailyPage.ts`（新增）：`DAILY_EPOCH = '2026-11-27'`（早于这天的页面等于编造一场没人参加过的比赛）、`resolveDailyDate()`（只接受 epoch~今天、真实存在的日期）、`buildDailyPage()`（纯函数）、`recentDailyDates()`。
+- `buildDailyPage` 的榜来自 `mergeBoard(getDailyBoard(date,20), buildPacerGhosts(date), 20)` —— 与当天弹窗里的榜**同一套输入**，所以归档页不可能与玩家当天看到的不一致。
+- **一个我自己造成的 bug，被探针抓出来了**：第一版页面只有天气 + 表格 = 220 词，属薄内容。加了三段解释（"How the daily works" 讲 00:00 UTC 换 seed 与三种 effort 的代价、"What the board means" 讲按距离优先排序与真人/幽灵的区别）。
+- **第二个更严重的 bug**：页面预渲染好了，但**开 JS 的浏览器会把它替换成游戏设置页**——因为 `App.tsx` 不认识 `/daily/<date>`，落到"未知路径 → 设置页"的兜底。也就是说真实用户和会执行 JS 的爬虫看到的都是错的屏幕，只有关 JS 才是对的。修法：`PrerenderInput.staticPage` → 服务端注入 `window.__PRERENDERED_STATIC__ = true` → `main.tsx` 看到这个标记就不挂载 React。**这类页面的取舍是明确的：它没有客户端交互，不需要 SPA。**
+- 首页新增第 4 节 "The daily log" + 最近 5 天链接：生成出来的页面如果没人链，就等于没人抓。测试钉住"首页必须有指向今天的 daily 链接"。
+- 边界一律 404 而不是空壳：明天、`2026-02-30`、`2026-1-5`（缺补零）、`2026-11-26`（epoch 前）。
+- 证据：`probe-c1.mjs` **20/20**；JS 开/关两种模式词数、h1、h2、表格行数完全一致（523 词 / `December 2, 2026` / 4 个 h2 / 18 行）；人工看图版面正常。
+
+### 回归证据（R-18~R-21 全量）
+
+| 项 | 结果 |
+|---|---|
+| `npm run typecheck` | client / server / shared 全 0 错 |
+| `npm test` | client 53 + server **109** = 162 passed |
+| `npm run build` | ✓ built in 3.59s |
+| `probe-a1.mjs` | 47/47 |
+| `probe-a3.mjs` | 170/170 |
+| `probe-a6.mjs` | 17/17 |
+| `probe-c1.mjs` | 20/20 |
+| `probe-r12.mjs` | ALL CHECKS PASSED |
+
+**遗留**：这批页面要等下一次部署才上线；上线后 `sitemap.xml` 从 5 条变 32 条，需要在 Search Console 重新提交并跑一次 IndexNow（见 `DEPLOY.md § 7.1`），否则新页面只能等自然发现。
